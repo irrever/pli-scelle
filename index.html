@@ -470,17 +470,19 @@ button.chip{cursor:pointer;font:inherit}
   const EMP = {};   // emblème de chaque contact, calculé une fois (clé : identité + contact)
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
-  const APP_VERSION = 'v156';
+  const APP_VERSION = 'v157';
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
   // Le nom n’est pas encore choisi : il ne s’écrit qu’ici (et dans les libellés générés).
   const MONNAIE = { un: 'sceau', pluriel: 'sceaux' };
-  // Tant que les achats ne sont pas branchés (appli iPhone), PAIEMENT_ACTIF reste faux : rien n’est débité, tout reste gratuit pendant les tests.
-  const PAIEMENT_ACTIF = false;
-  // Vitrine de la Boutique (bouton, prix, blocs de paiement) : masquée tant que les achats intégrés Apple ne sont pas branchés.
-  // Les options restent gratuites tant que PAIEMENT_ACTIF est faux : seule la vitrine disparaît.
-  const BOUTIQUE_VISIBLE = false;
-  // Recharges en euros (achat à venir) : chacune crédite des unités.
-  const RECHARGES = [{ euros: 2, unites: 200 }, { euros: 3, unites: 300 }, { euros: 5, unites: 500 }, { euros: 10, unites: 1000 }, { euros: 20, unites: 2000 }, { euros: 50, unites: 5000 }];
+  // Achats intégrés Apple : seule l’appli iPhone fournit ce pont. Hors de l’appli, rien n’est débité et les options restent gratuites.
+  const ACHATS_APPLE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.achats);
+  const PAIEMENT_ACTIF = ACHATS_APPLE;
+  // Produits reçus de l’App Store (prix affichés par Apple) : vides hors de l’appli.
+  let PRODUITS_APPLE = [];
+  // Vitrine de la Boutique visible partout ; les achats ne s’activent que dans l’appli iPhone.
+  const BOUTIQUE_VISIBLE = true;
+  // Recharges : chacune crédite des sceaux. Le prix affiché est celui de l’App Store ; le tableau sert de repli.
+  const RECHARGES = [{ euros: 1.99, unites: 200 }, { euros: 2.99, unites: 300 }, { euros: 4.99, unites: 500 }, { euros: 9.99, unites: 1000 }, { euros: 19.99, unites: 2000 }, { euros: 49.99, unites: 5000 }];
   // Prix des options, en unités (500 = 5 €). Agent double : à chaque création. Code d’urgence et sauvegarde : une fois par appareil.
   const COUTS = { agentDouble: 500, codeUrgence: 300, sauvegarde: 200 };
   // Packs : un prix en unités, et les options qu’ils contiennent. Refusés si l’une de leurs options est déjà acquise.
@@ -499,6 +501,7 @@ button.chip{cursor:pointer;font:inherit}
   // Débite des unités. false si le solde ne suffit pas.
   function debiter(n) {
     if (soldeMonnaie() < n) return false;
+    if (ACHATS_APPLE) demandeApple({ action: 'debiter', montant: n });
     return ecrireSolde(soldeMonnaie() - n);
   }
   // Crédits d’option dans le compte (partagés par les identités de ce téléphone) : chaque achat en ajoute un, même si l’option est déjà activée ici.
@@ -3166,9 +3169,14 @@ button.chip{cursor:pointer;font:inherit}
     5000: { picto: 'couches', accroche: ['Cinq identités équipées', 'Cinq identités'], detail: ['Cinq packs complets, à prix réduit.', 'Cinq packs complets.'] }
   };
   const bqTexte = (t) => (t.length > 1 ? '<span class="bq-bur">' + t[0] + '</span><span class="bq-tel">' + t[1] + '</span>' : t[0]);
+  // Prix affiché d’une recharge : celui de l’App Store dans l’appli iPhone, sinon celui du tableau.
+  function prixRecharge(r) {
+    const produit = PRODUITS_APPLE.find((p) => p.sceaux === r.unites);
+    return produit ? produit.prix : r.euros.toFixed(2).replace('.', ',') + ' €';
+  }
   function bqTuile(r) {
     const t = BQ_TEXTES[r.unites];
-    const prix = r.euros + ' €';
+    const prix = prixRecharge(r);
     const bouton = PAIEMENT_ACTIF
       ? '<button class="bq-prix-btn" type="button" data-act="acheter" data-arg="recharge:' + r.unites + '">' + prix + '</button>'
       : '<button class="bq-prix-btn" type="button" disabled>' + prix + '</button>';
@@ -3187,11 +3195,26 @@ button.chip{cursor:pointer;font:inherit}
       '<p class="hint">Paiement par l’App Store.</p>' +
     '</div>';
   }
+  // Pont avec l’appli iPhone : le site demande (produits, solde, achat, débit) et l’appli répond par window.pliAchats.
+  function demandeApple(m) { try { window.webkit.messageHandlers.achats.postMessage(m); } catch (e) {} }
+  window.pliAchats = function (m) {
+    if (!m) return;
+    if (m.type === 'produits' && Array.isArray(m.produits)) PRODUITS_APPLE = m.produits;
+    if (Number.isInteger(m.solde)) LSG.set('solde', Math.max(0, m.solde));
+    if (m.type === 'achat') {
+      const issue = { ok: ['Achat fait. Le solde est mis à jour.', true], attente: ['Achat en attente d’approbation.', true], echec: ['L’achat n’a pas abouti. Rien n’est débité.', false] }[m.statut];
+      if (issue) S.flash = { t: issue[0], ok: issue[1] };
+    }
+    if (S.screen === 'boutique' || S.screen === 'recharger') render();
+  };
   // Achat depuis la boutique, débité du solde. Sans effet tant que PAIEMENT_ACTIF est faux.
   function actAcheter(cle) {
     if (!PAIEMENT_ACTIF) return;
     let erreur = null;
-    if (cle.indexOf('recharge:') === 0) erreur = 'Les recharges ne sont pas encore branchées.';
+    if (cle.indexOf('recharge:') === 0) {
+      if (ACHATS_APPLE) return demandeApple({ action: 'acheter', id: 'me.pliscelle.fr.sceaux.' + cle.slice(9) });
+      erreur = 'Les recharges ne sont pas encore branchées.';
+    }
     else if (cle.indexOf('pack:') === 0) erreur = acheterPack(cle.slice(5));
     else if (cle === 'agentDouble') { if (debiter(COUTS.agentDouble)) ajouterCredit(); else erreur = 'Solde insuffisant : il faut ' + libMonnaie(COUTS.agentDouble) + '.'; }
     else erreur = acheterCreditOption(cle) ? null : 'Solde insuffisant : il faut ' + libMonnaie(COUTS[cle]) + '.';
@@ -4705,6 +4728,7 @@ button.chip{cursor:pointer;font:inherit}
   }
 
   async function init() {
+    if (ACHATS_APPLE) { demandeApple({ action: 'produits' }); demandeApple({ action: 'solde' }); }
     S.me = LS.get('me', null);
     S.once = LS.get('lectureUnique', true) !== false;   // mode choisi par l’expéditeur, gardé sur cet appareil
     // Le prénom d’une invitation s’enregistre à mesure qu’on le tape : il reste sur ce téléphone, il n’est jamais envoyé.

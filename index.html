@@ -494,7 +494,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v162';
+  const APP_VERSION = 'v163';
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
   // Le nom n’est pas encore choisi : il ne s’écrit qu’ici (et dans les libellés générés).
   const MONNAIE = { un: 'sceau', pluriel: 'sceaux' };
@@ -1518,11 +1518,21 @@ button.chip{cursor:pointer;font:inherit}
   function isTyping() { const a = document.activeElement; return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); }
   let pollTimer = null, releveTimer = null;
   // Synchro : l’identité affichée (poll) et, à part, le relevé de l’autre identité ouverte (releveFond), sur leur propre minuteur.
-  function startPolling() { if (!pollTimer) pollTimer = setInterval(poll, 2000); if (!releveTimer) releveTimer = setInterval(releveFond, 2000); poll(); }
+  // 2 s à l’écran, 15 s en arrière-plan : moins de requêtes au relais quand personne ne regarde l’appli.
+  const SYNCHRO_ECRAN_MS = 2000, SYNCHRO_FOND_MS = 15000;
+  const intervalleSynchro = () => (document.hidden ? SYNCHRO_FOND_MS : SYNCHRO_ECRAN_MS);
+  function startPolling() { if (!pollTimer) pollTimer = setInterval(poll, intervalleSynchro()); if (!releveTimer) releveTimer = setInterval(releveFond, intervalleSynchro()); poll(); }
   function stopPolling() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     if (releveTimer) { clearInterval(releveTimer); releveTimer = null; }
   }
+  // Passage à l’écran ou en arrière-plan : si la synchro tourne, ses minuteurs repartent au bon intervalle.
+  document.addEventListener('visibilitychange', () => {
+    if (!pollTimer) return;
+    clearInterval(pollTimer); clearInterval(releveTimer);
+    pollTimer = setInterval(poll, intervalleSynchro());
+    releveTimer = setInterval(releveFond, intervalleSynchro());
+  });
 
   // ---------- composants ----------
   function topbar(o) {
@@ -4801,7 +4811,8 @@ button.chip{cursor:pointer;font:inherit}
   const numeroVersion = (v) => parseInt(String(v).replace(/\D/g, ''), 10) || 0;
   async function verifierVersion() {
     try {
-      const r = await fetch(APP_URL + '?v=' + Date.now(), { cache: 'no-store' });
+      // Revalidation : tant que la page n’a pas changé, le serveur répond 304, sans contenu. Le texte ne revient que si la page a changé.
+      const r = await fetch(APP_URL, { cache: 'no-cache' });
       if (!r.ok) return;
       const m = (await r.text()).match(/APP_VERSION = '([^']+)'/);
       if (m && numeroVersion(m[1]) > numeroVersion(APP_VERSION) && m[1] !== versionNouvelle) { versionNouvelle = m[1]; S.needRender = true; }

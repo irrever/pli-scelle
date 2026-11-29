@@ -27,6 +27,7 @@ Les invitations et les messages passent par un relais Supabase. Les scripts se l
 5. `fichiers-prives.sql` : photos et documents (voir « Photos et documents » ci-dessous). L'appli les envoie par ce script : ne publiez pas cette version avant lui. Déjà installé avant la v136 ? Relancez-le : il passe la purge à 48 heures, sans toucher aux données.
 6. `notifications.sql` : seulement si vous voulez les notifications quand l'appli est fermée (voir ci-dessous).
 7. `sauvegardes-usage-unique.sql` : une sauvegarde ne s'installe qu'une fois. À lancer avant de publier une version qui installe des sauvegardes.
+8. `purges-quotas.sql` : ménage automatique, quotas et réglages du relais. À lancer en dernier, après `fichiers-prives.sql` et `boites-fermees.sql`. Il efface les messages non lus après 30 jours et les invitations une semaine après leur expiration, limite une boîte à 500 messages en attente, et refuse les envois quand la base dépasse 400 Mo. Les réglages se changent dans la table `pli_reglages` (voir le commentaire en tête du script).
 
 Ne relancez jamais `relais.sql` après `securite-relais.sql` : il remettrait l'ancienne lecture sans secret.
 
@@ -99,6 +100,7 @@ Installer une sauvegarde ne coûte rien. Les achats ne sont pas encore branchés
 - `fichiers-prives.sql` : la table et les fonctions des photos et documents, à lancer après `securite-envois.sql`.
 - `notifications.sql` : les abonnements et l'appel au serveur d'envoi, à lancer après `securite-envois.sql`.
 - `sauvegardes-usage-unique.sql` : la table et la fonction qui refusent une seconde installation de la même sauvegarde, à lancer une fois dans Supabase.
+- `purges-quotas.sql` : ménage, quotas et réglages du relais, à lancer en dernier.
 - `sw.js` : le service worker, qui affiche la notification.
 - `supabase/functions/push/index.ts` : la fonction d'envoi des notifications.
 

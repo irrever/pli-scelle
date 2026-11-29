@@ -441,6 +441,22 @@ button.chip{cursor:pointer;font:inherit}
 .apercu-texte{width:100%;max-height:72vh;overflow:auto;margin:0;padding:14px;border-radius:8px;background:#fff;color:#10233A;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;box-sizing:border-box}
 .apercu-note{margin:0;color:#fff;font-size:15px;text-align:center}
 .chip-opt{height:22px;padding:0 8px;border:0;border-radius:999px;background:var(--surface);color:var(--accent);font-size:13px;font-weight:600;cursor:pointer}
+.confirm-fond{position:fixed;inset:0;background:rgba(16,35,58,.28);z-index:40}
+.confirm-feuille{position:fixed;left:0;right:0;bottom:0;z-index:41;background:var(--surface);color:var(--ink);border-radius:18px 18px 0 0;box-shadow:0 -10px 28px rgba(16,35,58,.18);padding:20px 18px calc(18px + env(safe-area-inset-bottom,0px));animation:confirm-monte .28s ease-out}
+.confirm-titre{margin:0 0 6px;font-weight:800;font-size:22px;color:var(--ink)}
+.confirm-texte{margin:0 0 16px;color:var(--ink-2);font-size:15px;line-height:1.4}
+@keyframes confirm-monte{from{transform:translateY(100%)}to{transform:none}}
+@media (prefers-reduced-motion: reduce){.confirm-feuille{animation:none}}
+.confirm-petit{margin:0 0 2px;color:var(--muted);font-size:13px}
+.achat-cout{display:flex;flex-direction:column;margin:6px 0 10px}
+.achat-cout-n{font-size:34px;font-weight:800;color:var(--ink);line-height:1.1}
+.achat-cout-s{color:var(--muted);font-size:15px;margin-top:4px}
+.achat-solde{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:14px 0;padding:14px;border-radius:14px;background:var(--surface-2)}
+.achat-solde-l{font-size:13px;color:var(--muted)}
+.achat-solde-n{font-size:26px;font-weight:800;color:var(--accent)}
+.achat-solde-n.neg{color:var(--danger)}
+.achat-solde-u{font-size:14px;color:var(--ink-2)}
+.achat-fleche{font-size:22px;color:var(--muted)}
 </style>
 <div id="app"><div class="screen"><p class="lead" style="padding-top:24px">Chargement…</p></div></div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
@@ -470,7 +486,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP = {};   // emblème de chaque contact, calculé une fois (clé : identité + contact)
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
-  const APP_VERSION = 'v157';
+  const APP_VERSION = 'v158';
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
   // Le nom n’est pas encore choisi : il ne s’écrit qu’ici (et dans les libellés générés).
   const MONNAIE = { un: 'sceau', pluriel: 'sceaux' };
@@ -479,6 +495,8 @@ button.chip{cursor:pointer;font:inherit}
   const PAIEMENT_ACTIF = ACHATS_APPLE;
   // Produits reçus de l’App Store (prix affichés par Apple) : vides hors de l’appli.
   let PRODUITS_APPLE = [];
+  // Dernier achat de sceaux lancé dans l’appli iPhone, pour la confirmation.
+  let ACHAT_EN_COURS = 0;
   // Vitrine de la Boutique visible partout ; les achats ne s’activent que dans l’appli iPhone.
   const BOUTIQUE_VISIBLE = true;
   // Recharges : chacune crédite des sceaux. Le prix affiché est celui de l’App Store ; le tableau sert de repli.
@@ -2927,6 +2945,7 @@ button.chip{cursor:pointer;font:inherit}
     // Sur la conversation, le message part près de la zone de saisie : il reste à la vue, au lieu de se perdre en haut.
     const surConversation = S.screen === 'conv' && !!flashTexte;
     app.innerHTML = maj + (surConversation ? '' : flash) + html;
+    montrerFeuille();
     if (surConversation && !messageBasConversation(flashTexte.t, flashTexte.ok)) app.insertAdjacentHTML('afterbegin', flash);
     app.classList.toggle('meme-ecran', same);   // même écran redessiné : il ne rejoue pas son apparition
     hydrateVoices();
@@ -3177,14 +3196,44 @@ button.chip{cursor:pointer;font:inherit}
   function bqTuile(r) {
     const t = BQ_TEXTES[r.unites];
     const prix = prixRecharge(r);
-    const bouton = PAIEMENT_ACTIF
-      ? '<button class="bq-prix-btn" type="button" data-act="acheter" data-arg="recharge:' + r.unites + '">' + prix + '</button>'
-      : '<button class="bq-prix-btn" type="button" disabled>' + prix + '</button>';
-    return '<div class="bq-tuile">' +
+    const bouton = '<button class="bq-prix-btn" type="button"' + (PAIEMENT_ACTIF ? '' : ' disabled') + '>' + prix + '</button>';
+    // Toute la tuile est cliquable : un appui n’importe où lance l’achat.
+    const cliquable = PAIEMENT_ACTIF ? ' data-act="acheter" data-arg="recharge:' + r.unites + '" style="cursor:pointer"' : '';
+    return '<div class="bq-tuile"' + cliquable + '>' +
       '<div class="bq-haut"><div class="bq-chiffre"><div class="bq-nombre">' + bqChiffre(r.unites) + '</div><div class="bq-unite">' + MONNAIE.pluriel + '</div></div>' +
       '<div class="bq-picto"><svg viewBox="0 0 24 24" aria-hidden="true">' + BQ_PICTOS[t.picto] + '</svg></div></div>' +
       '<div class="bq-accroche">' + bqTexte(t.accroche) + '</div>' +
       '<div class="bq-detail">' + bqTexte(t.detail) + '</div>' + bouton + '</div>';
+  }
+  // Confirmation d’un achat : une feuille remonte sur la page en cours ; elle disparaît au toucher de « OK ».
+  // Feuille qui remonte sur la page : ce qui coûte, ce qu’il resterait sur le solde, et le bouton Acheter.
+  function feuilleAchat() {
+    const p = S.achatPropose;
+    if (!p) return '';
+    const negatif = p.apres < 0;
+    const unite = (n) => bqChiffre(n) + ' <span class="achat-solde-u">' + MONNAIE.pluriel + '</span>';
+    return '<div class="confirm-fond"></div>' +
+      '<div class="confirm-feuille" role="dialog" aria-modal="true" aria-label="Confirmer l’achat">' +
+        '<p class="confirm-petit">Confirmer l’achat</p>' +
+        '<p class="confirm-titre">' + esc(p.titre) + '</p>' +
+        '<div class="achat-cout"><span class="achat-cout-n">' + esc(p.cout) + '</span>' +
+          (p.coutSous ? '<span class="achat-cout-s">' + esc(p.coutSous) + '</span>' : '') + '</div>' +
+        (p.gain ? '<p class="confirm-texte">' + esc(p.gain) + '</p>' : '') +
+        '<div class="achat-solde">' +
+          '<div><div class="achat-solde-l">Solde actuel</div><div class="achat-solde-n">' + unite(p.avant) + '</div></div>' +
+          '<div class="achat-fleche">→</div>' +
+          '<div style="text-align:right"><div class="achat-solde-l">Après l’achat</div><div class="achat-solde-n' + (negatif ? ' neg' : '') + '">' + unite(p.apres) + '</div></div>' +
+        '</div>' +
+        '<button class="btn btn-primary" type="button" style="width:100%"' + (negatif ? ' disabled' : '') + ' data-act="achatconfirmer">' + esc(p.bouton) + '</button>' +
+        '<button class="btn btn-secondary" type="button" style="width:100%;margin-top:8px" data-act="achatannuler">Annuler</button>' +
+      '</div>';
+  }
+  // La feuille est posée hors de l’écran : elle reste fixée à la fenêtre, quel que soit l’écran affiché.
+  function montrerFeuille() {
+    let zone = document.getElementById('feuille-achat');
+    if (!S.achatPropose) { if (zone) zone.remove(); return; }
+    if (!zone) { zone = document.createElement('div'); zone.id = 'feuille-achat'; document.body.appendChild(zone); }
+    zone.innerHTML = feuilleAchat();
   }
   function viewRecharger() {
     return '<div class="screen">' + topbar({ back: 'boutique', title: 'Recharger' }) +
@@ -3202,24 +3251,67 @@ button.chip{cursor:pointer;font:inherit}
     if (m.type === 'produits' && Array.isArray(m.produits)) PRODUITS_APPLE = m.produits;
     if (Number.isInteger(m.solde)) LSG.set('solde', Math.max(0, m.solde));
     if (m.type === 'achat') {
-      const issue = { ok: ['Achat fait. Le solde est mis à jour.', true], attente: ['Achat en attente d’approbation.', true], echec: ['L’achat n’a pas abouti. Rien n’est débité.', false] }[m.statut];
+      if (m.statut === 'ok') S.flash = { t: 'Achat validé. +' + ACHAT_EN_COURS + ' sceaux ajoutés. Solde : ' + bqLibelle(m.solde) + '.', ok: true };
+      const issue = { attente: ['Achat en attente d’approbation.', true], echec: ['L’achat n’a pas abouti. Rien n’est débité.', false] }[m.statut];
       if (issue) S.flash = { t: issue[0], ok: issue[1] };
     }
     if (S.screen === 'boutique' || S.screen === 'recharger') render();
   };
   // Achat depuis la boutique, débité du solde. Sans effet tant que PAIEMENT_ACTIF est faux.
+  // Texte de confirmation après un achat, avec le nouveau solde.
+  function texteConfirmation(cle) {
+    const solde = ' Solde : ' + bqLibelle(soldeMonnaie()) + '.';
+    if (cle === 'agentDouble') return 'Crédit d’agent double ajouté. Créez votre agent double ci-dessous.' + solde;
+    if (cle.indexOf('pack:') === 0) return PACKS[cle.slice(5)].nom + ' acheté.' + solde;
+    const noms = { codeUrgence: 'Code d’urgence', sauvegarde: 'Sauvegarde des contacts' };
+    return (noms[cle] || 'Option') + ' acheté.' + solde;
+  }
+  // Ce qui serait acheté et ce qui resterait sur le solde : affiché avant tout débit.
+  function proposerAchat(cle) {
+    const avant = soldeMonnaie();
+    if (cle.indexOf('recharge:') === 0) {
+      const unites = Number(cle.slice(9));
+      const r = RECHARGES.find((x) => x.unites === unites);
+      return { cle, titre: bqLibelle(unites), cout: r ? prixRecharge(r) : '', coutSous: 'Vous recevez ' + bqLibelle(unites), avant, apres: avant + unites, coutNum: 0, gain: null, bouton: 'Acheter' };
+    }
+    if (cle.indexOf('pack:') === 0) {
+      const p = PACKS[cle.slice(5)];
+      const noms = { agentDouble: 'agent double', codeUrgence: 'code d’urgence', sauvegarde: 'sauvegarde' };
+      return { cle, titre: p.nom, cout: bqLibelle(p.prix), coutSous: null, avant, apres: avant - p.prix, coutNum: p.prix, gain: 'Inclut : ' + p.contient.map((c) => noms[c]).join(', ') + '.', bouton: 'Acheter' };
+    }
+    if (cle === 'agentDouble') {
+      const r = RECHARGES.find((x) => x.unites === COUTS.agentDouble);
+      return { cle, titre: 'Agent double', cout: bqLibelle(COUTS.agentDouble), coutSous: r ? 'soit ' + prixRecharge(r) : null, avant, apres: avant - COUTS.agentDouble, coutNum: COUTS.agentDouble, gain: 'Un crédit pour créer un agent double.', bouton: 'Acheter' };
+    }
+    const noms = { codeUrgence: 'Code d’urgence', sauvegarde: 'Sauvegarde des contacts' };
+    const r = RECHARGES.find((x) => x.unites === COUTS[cle]);
+    return { cle, titre: noms[cle] || 'Option', cout: bqLibelle(COUTS[cle]), coutSous: r ? 'soit ' + prixRecharge(r) : null, avant, apres: avant - COUTS[cle], coutNum: COUTS[cle], gain: null, bouton: 'Acheter' };
+  }
   function actAcheter(cle) {
     if (!PAIEMENT_ACTIF) return;
+    const p = proposerAchat(cle);
+    if (p.coutNum && p.apres < 0) { S.flash = { t: 'Solde insuffisant : il faut ' + bqLibelle(p.coutNum) + '.', ok: false }; return render(); }
+    S.achatPropose = p;
+    render();
+  }
+  // Exécute l’achat proposé dans la feuille (après le toucher de « Acheter »).
+  function executerAchat() {
+    const p = S.achatPropose;
+    if (!p) return;
+    S.achatPropose = null;
+    const cle = p.cle;
     let erreur = null;
     if (cle.indexOf('recharge:') === 0) {
-      if (ACHATS_APPLE) return demandeApple({ action: 'acheter', id: 'me.pliscelle.fr.sceaux.' + cle.slice(9) });
+      if (ACHATS_APPLE) { ACHAT_EN_COURS = Number(cle.slice(9)); return demandeApple({ action: 'acheter', id: 'me.pliscelle.fr.sceaux.' + cle.slice(9) }); }
       erreur = 'Les recharges ne sont pas encore branchées.';
     }
     else if (cle.indexOf('pack:') === 0) erreur = acheterPack(cle.slice(5));
-    else if (cle === 'agentDouble') { if (debiter(COUTS.agentDouble)) ajouterCredit(); else erreur = 'Solde insuffisant : il faut ' + libMonnaie(COUTS.agentDouble) + '.'; }
-    else erreur = acheterCreditOption(cle) ? null : 'Solde insuffisant : il faut ' + libMonnaie(COUTS[cle]) + '.';
-    S.flash = erreur ? { t: erreur, ok: false } : { t: 'Achat fait. Le solde est mis à jour.', ok: true };
-    go('boutique');
+    else if (cle === 'agentDouble') { if (debiter(COUTS.agentDouble)) ajouterCredit(); else erreur = 'Solde insuffisant.'; }
+    else erreur = acheterCreditOption(cle) ? null : 'Solde insuffisant.';
+    if (erreur) { S.flash = { t: erreur, ok: false }; return go('boutique'); }
+    S.flash = { t: 'Achat validé. ' + texteConfirmation(cle), ok: true };
+    const ecran = { agentDouble: 'ajouteridentite', codeUrgence: 'urgence', sauvegarde: 'sauvegarde' }[cle] || 'boutique';
+    go(ecran);
   }
   // Pack : débité d’un coup, il ajoute un crédit de chaque option au compte (et un crédit d’agent double s’il en contient un).
   function acheterPack(nom) {
@@ -4210,6 +4302,8 @@ button.chip{cursor:pointer;font:inherit}
     basculer: actBasculer,
     confirmercouperliens: actCouperTousLesLiens,
     enablebio: actEnableBio,
+    achatannuler: () => { S.achatPropose = null; render(); },
+    achatconfirmer: () => { executerAchat(); },
     disablebio: () => { LS.set('bio', null); S.flash = { t: 'Déverrouillage biométrique désactivé.', ok: true }; go('identite'); },
     biounlock: actBioUnlock,
     unlock: actUnlock,
@@ -4304,7 +4398,7 @@ button.chip{cursor:pointer;font:inherit}
   };
 
   // Sur l’agent double, ces actions s’affichent mais n’ont aucun effet : rien n’est activé, rien n’est sauvegardé, rien ne sort du téléphone.
-  const ACTS_SANS_EFFET_SUR_LE_DOUBLE = new Set(['enablebio', 'disablebio', 'biounlock', 'create', 'ajouterverifier', 'install', 'reactiver', 'deletekeep', 'urgenceenregistrer', 'urgencechanger', 'backup', 'copybackup', 'enregistrerfichier', 'acheter']);
+  const ACTS_SANS_EFFET_SUR_LE_DOUBLE = new Set(['enablebio', 'achatannuler', 'disablebio', 'biounlock', 'create', 'ajouterverifier', 'install', 'reactiver', 'deletekeep', 'urgenceenregistrer', 'urgencechanger', 'backup', 'copybackup', 'enregistrerfichier', 'acheter']);
   document.addEventListener('click', (ev) => {
     if (ev.target.closest && ev.target.closest('a[href]')) return;
     const el = ev.target.closest && ev.target.closest('[data-act]');

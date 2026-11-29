@@ -486,7 +486,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP = {};   // emblème de chaque contact, calculé une fois (clé : identité + contact)
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
-  const APP_VERSION = 'v159';
+  const APP_VERSION = 'v160';
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
   // Le nom n’est pas encore choisi : il ne s’écrit qu’ici (et dans les libellés générés).
   const MONNAIE = { un: 'sceau', pluriel: 'sceaux' };
@@ -527,7 +527,8 @@ button.chip{cursor:pointer;font:inherit}
   const ecrireCreditsOption = (cle, n) => LSG.set('credits.' + cle, Math.max(0, n));
   // Activer une option sur cette identité : déjà activée ici, elle est gratuite ; sinon un crédit du compte est consommé ; sinon elle se paie à l’instant.
   function acheterOptionAppareil(cle) {
-    if (!PAIEMENT_ACTIF || optionAcquise(cle)) return true;
+    if (optionAcquise(cle)) return true;
+    if (!PAIEMENT_ACTIF) return false;   // hors de l’appli iPhone : rien ne s’active, rien n’est débité
     if (creditsOption(cle) > 0) { ecrireCreditsOption(cle, creditsOption(cle) - 1); return LS.set('acces.' + cle, true); }
     if (!debiter(COUTS[cle])) return false;
     return LS.set('acces.' + cle, true);
@@ -539,9 +540,11 @@ button.chip{cursor:pointer;font:inherit}
     return true;
   }
   // Création d’un agent double : un crédit déjà payé s’il en reste, sinon le coût en unités.
-  const creationPrete = () => !PAIEMENT_ACTIF || creditsAgent() > 0 || soldeMonnaie() >= COUTS.agentDouble;
+  const creationPrete = () => PAIEMENT_ACTIF && (creditsAgent() > 0 || soldeMonnaie() >= COUTS.agentDouble);
+  // Message quand une option ne peut pas être payée : hors de l’appli iPhone, il n’y a rien à payer.
+  const messageSansSceaux = (cout, pour) => PAIEMENT_ACTIF ? 'Il vous faut ' + libMonnaie(cout) + ' pour ' + pour + '. Votre solde : ' + libMonnaie(soldeMonnaie()) + '.' : 'Disponible dans l’appli iPhone.';
   function payerCreationAgent() {
-    if (!PAIEMENT_ACTIF) return true;
+    if (!PAIEMENT_ACTIF) return false;
     if (creditsAgent() > 0) return LSG.set('credits.agentDouble', creditsAgent() - 1);
     return debiter(COUTS.agentDouble);
   }
@@ -555,7 +558,7 @@ button.chip{cursor:pointer;font:inherit}
   // Le cas de l’option : paiement non branché, crédit déjà acheté, solde suffisant, ou solde insuffisant.
   function etatPaiement(cle) {
     if (cle !== 'agentDouble' && optionAcquise(cle)) return 'acquis';   // déjà activée sur cette identité : gratuite
-    if (!PAIEMENT_ACTIF) return 'test';
+    if (!PAIEMENT_ACTIF) return 'indisponible';
     if ((cle === 'agentDouble' ? creditsAgent() : creditsOption(cle)) > 0) return 'credit';
     return soldeMonnaie() >= COUTS[cle] ? 'suffisant' : 'insuffisant';
   }
@@ -572,9 +575,9 @@ button.chip{cursor:pointer;font:inherit}
     const tete = '<div class="paie-tete"><div class="paie-nom"><b>' + titre + '</b><span>' + sous + '</span></div>' +
       (etat === 'credit' ? '<span class="paie-pastille">' + (agent ? 'Déjà payé' : 'Crédit acheté') + '</span>' : '<div class="paie-montant"><b>' + cout + '</b>' + SCEAUX_HTML + '</div>') + '</div>';
     let lignes, note;
-    if (etat === 'test') {
-      lignes = '<div><span>Votre solde</span><b>' + solde + ' ' + SCEAUX_HTML + '</b></div><div class="zero"><span>' + quand + '</span><b>0 ' + SCEAUX_HTML + '</b></div>';
-      note = 'Achats pas encore branchés : rien n’est débité pour l’instant.';
+    if (etat === 'indisponible') {
+      lignes = '';
+      note = 'Disponible dans l’appli iPhone. Rien ne s’active ni ne se débite sur le web.';
     } else if (etat === 'credit') {
       lignes = '<div><span>Crédit disponible</span><b>' + credits + '</b></div><div><span>Votre solde</span><b>' + solde + ' ' + SCEAUX_HTML + '</b></div><div class="zero"><span>' + quand + '</span><b>0 ' + SCEAUX_HTML + '</b></div>';
       note = agent ? 'Vous avez déjà payé un agent double : rien n’est débité à la création.' : 'Vous avez déjà acheté cette option : le crédit est utilisé, rien n’est débité.';
@@ -596,6 +599,7 @@ button.chip{cursor:pointer;font:inherit}
   function boutonsPaiement(cle, action, libelleSansPaiement) {
     const etat = etatPaiement(cle);
     const libelles = LIBELLES_PAIEMENT[cle];
+    if (etat === 'indisponible') return '<div class="dock stack" style="position:static"><button class="btn btn-secondary" type="button" disabled>Disponible dans l’appli iPhone</button></div>';
     if (etat === 'insuffisant') return '<div class="dock stack" style="position:static"><button class="btn btn-primary" data-act="go" data-arg="boutique">Recharger mon solde</button><button class="btn btn-secondary" type="button" disabled>' + libelles.payant + '</button></div>';
     const libelle = etat === 'credit' ? libelles.credit : etat === 'suffisant' ? libelles.payant : libelleSansPaiement;
     return '<div class="dock stack" style="position:static"><button class="btn btn-primary" data-act="' + action + '">' + libelle + '</button></div>';
@@ -1937,6 +1941,7 @@ button.chip{cursor:pointer;font:inherit}
       (ajout ? topbar({ back: 'identite', title: 'Créer un agent double' }) : '<div class="brand">' + LOGO + '<span>Pli Scellé</span></div>') +
       '<div><h1>' + (ajout ? 'Nouvel agent double' : 'Créer votre identité') + '</h1><p class="lead" style="margin-top:6px">' + (ajout ? 'Un pseudo et un code secret.' : 'Un pseudo et un code secret. Pas de numéro, pas d’e-mail.') + '</p></div>' +
       note +
+      '<div id="carte-installation">' + carteInstallation() + '</div>' +
       '<div class="card form">' +
         '<label class="label" for="pseudo">Votre pseudo : tiré au sort, changez-le si vous voulez</label>' +
         '<div class="input-row"><input id="pseudo" class="field" value="' + esc(S.draftPseudo) + '" autocomplete="off"><button class="btn btn-secondary btn-inline" data-act="regen" aria-label="Générer un pseudo">' + I.refresh + '<span>Autre pseudo</span></button></div>' +
@@ -2224,6 +2229,7 @@ button.chip{cursor:pointer;font:inherit}
     return '<div class="screen">' +
       topbar({ titleHTML: 'Messages', right: (BOUTIQUE_VISIBLE ? '<button class="topbtn-boutique" data-act="go" data-arg="boutique" aria-label="Boutique">' + I.caddie + '<span>Boutique</span></button>' : '') + '<button class="iconbtn" data-act="go" data-arg="identite" aria-label="Mon identité">' + I.user + '</button><button class="iconbtn" data-act="lock" aria-label="' + (idActif === 'b' ? 'Fermer cet agent double' : 'Verrouiller') + '">' + I.lock + '</button>' }) +
       (notices ? '<div class="pending-stack">' + notices + '</div>' : '') +
+      '<div id="carte-installation">' + carteInstallation() + '</div>' +
       invitationsEnAttenteHTML() +
       (versionNouvelle ? '<div class="pending-stack"><button class="notice warn" data-act="recharger">' + I.refresh + '<span class="grow">Nouvelle version (' + esc(versionNouvelle) + ') disponible<br><span class="more">Touchez pour la charger. Vos données restent sur cet appareil.</span></span>' + I.chev + '</button></div>' : '') +
       noticeSonPause() +
@@ -3032,7 +3038,7 @@ button.chip{cursor:pointer;font:inherit}
     if (erreur) return setStatus('formstatus', 'err', erreur);
     if (!$('#averti') || !$('#averti').checked) return setStatus('formstatus', 'err', 'Cochez « J’ai compris » : c’est ce qui arrive après trois erreurs.');
     if (s1 !== s2) return setStatus('formstatus', 'err', 'Les deux codes secrets ne sont pas identiques.');
-    if (S.arg === 'ajout' && !creationPrete()) return setStatus('formstatus', 'err', 'Il vous faut ' + libMonnaie(COUTS.agentDouble) + ' pour créer un agent double. Votre solde : ' + libMonnaie(soldeMonnaie()) + '.');
+    if (S.arg === 'ajout' && !creationPrete()) return setStatus('formstatus', 'err', messageSansSceaux(COUTS.agentDouble, 'créer un agent double'));
     if (S.arg === 'ajout') return actAjouterIdentite(pseudo, s1);
     if (IDENTITES.filter(presente).length && await codeDejaUtilise(s1, 'a')) return setStatus('formstatus', 'err', 'Ce code est déjà celui d’une autre identité de cet appareil. Choisissez-en un autre.');
     try { await createIdentity(pseudo, s1); }
@@ -3122,7 +3128,7 @@ button.chip{cursor:pointer;font:inherit}
     '</div>';
   }
   async function actVerifierAjout() {
-    if (!creationPrete()) return setStatus('formstatus', 'err', 'Il vous faut ' + libMonnaie(COUTS.agentDouble) + ' pour créer un agent double. Votre solde : ' + libMonnaie(soldeMonnaie()) + '.');
+    if (!creationPrete()) return setStatus('formstatus', 'err', messageSansSceaux(COUTS.agentDouble, 'créer un agent double'));
     const code = ($('#acode') || {}).value || '';
     if (!code) return setStatus('formstatus', 'err', 'Entrez votre code secret.');
     if (!await codeCorrect(S.me.wrap, code)) return setStatus('formstatus', 'err', 'Code secret incorrect.');
@@ -3130,7 +3136,7 @@ button.chip{cursor:pointer;font:inherit}
   }
   // Boutique : solde, options et packs, en sceaux. Les euros n’apparaissent que sur l’écran Recharger.
   function boutonBoutique(cle, texte, plein) {
-    if (!PAIEMENT_ACTIF) return '<span class="bq-bientot">Bientôt</span>';
+    if (!PAIEMENT_ACTIF) return '<span class="bq-bientot">Dans l’appli iPhone</span>';
     return '<button class="bq-btn' + (plein ? ' plein' : '') + '" type="button" data-act="acheter" data-arg="' + cle + '">' + texte + '</button>';
   }
   // Nombre avec espace insécable pour les milliers : « 1 000 ».
@@ -3162,7 +3168,7 @@ button.chip{cursor:pointer;font:inherit}
       return bqLigne(p.nom, '<div class="bq-sub">' + contenu.charAt(0).toUpperCase() + contenu.slice(1) + '</div><div class="bq-acc">Économie : ' + bqLibelle(economie) + '</div>', bqChiffre(p.prix), MONNAIE.pluriel, boutonBoutique('pack:' + k, 'Acheter', true));
     }).join('');
     return '<div class="screen">' + topbar({ back: 'accueil', title: 'Boutique' }) +
-      (PAIEMENT_ACTIF ? '' : notice('info', 'Pas encore branché : rien n’est débité.')) +
+      (PAIEMENT_ACTIF ? '' : notice('info', 'Disponible dans l’appli iPhone. Les sceaux s’achètent là-bas.')) +
       '<section class="bq-solde" aria-label="Solde">' +
         '<div class="bq-solde-haut"><span class="bq-etiq">Solde</span><div class="bq-qr" aria-hidden="true"><div class="qr-build">' + qrDecorCells() + '</div></div></div>' +
         '<div class="bq-solde-n"><b>' + bqChiffre(solde) + '</b><span>' + MONNAIE.pluriel + '</span></div>' +
@@ -3242,7 +3248,7 @@ button.chip{cursor:pointer;font:inherit}
   }
   function viewRecharger() {
     return '<div class="screen">' + topbar({ back: 'boutique', title: 'Recharger' }) +
-      (PAIEMENT_ACTIF ? '' : notice('info', 'Pas encore branché : rien n’est débité.')) +
+      (PAIEMENT_ACTIF ? '' : notice('info', 'Disponible dans l’appli iPhone. Les sceaux s’achètent là-bas.')) +
       '<p class="bq-solde-ligne">Solde : <b>' + bqLibelle(soldeMonnaie()) + '</b></p>' +
       '<h2 class="bq-titre-page">Rechargez votre compte</h2>' +
       '<div class="bq-recharge"><div class="bq-grille">' + RECHARGES.map((r) => bqTuile(r)).join('') + '</div></div>' +
@@ -3526,7 +3532,7 @@ button.chip{cursor:pointer;font:inherit}
     if (await codeCorrect(S.me.wrap, u1)) return setStatus('formstatus', 'err', 'Ce code est votre code secret. Choisissez-en un autre.');
     if (await codeDejaUtilise(u1, idActif)) return setStatus('formstatus', 'err', 'Ce code est déjà le code secret de votre autre identité. Choisissez-en un autre.');
     const pkcs8 = await unwrapPkcs8(S.me.wrap, actuel);
-    if (!acheterOptionAppareil('codeUrgence')) return setStatus('formstatus', 'err', 'Il vous faut ' + libMonnaie(COUTS.codeUrgence) + ' pour activer le code d’urgence. Votre solde : ' + libMonnaie(soldeMonnaie()) + '.');
+    if (!acheterOptionAppareil('codeUrgence')) return setStatus('formstatus', 'err', messageSansSceaux(COUTS.codeUrgence, 'activer le code d’urgence'));
     LS.set('urgence', await wrapPkcs8(pkcs8, u1));
     S.flash = { t: 'Code d’urgence enregistré.', ok: true };
     go('identite');
@@ -4215,7 +4221,7 @@ button.chip{cursor:pointer;font:inherit}
     const code = $('#bcode').value || '';
     if (!code) return setStatus('formstatus', 'err', 'Entrez votre code secret.');
     try { await unwrapPriv(S.me.wrap, code); } catch (e) { return setStatus('formstatus', 'err', 'Code secret incorrect.'); }
-    if (!acheterOptionAppareil('sauvegarde')) return setStatus('formstatus', 'err', 'Il vous faut ' + libMonnaie(COUTS.sauvegarde) + ' pour sauvegarder vos contacts. Votre solde : ' + libMonnaie(soldeMonnaie()) + '.');
+    if (!acheterOptionAppareil('sauvegarde')) return setStatus('formstatus', 'err', messageSansSceaux(COUTS.sauvegarde, 'sauvegarder vos contacts'));
     const text = await sealWithCode(code, await backupPayload());
     if (S.downloads) {
       try {
@@ -4315,6 +4321,7 @@ button.chip{cursor:pointer;font:inherit}
     create: actCreate,
     regen: () => { S.draftPseudo = genPseudo(); const champ = $('#pseudo'); if (champ) champ.value = S.draftPseudo; go('creer', S.arg); },
     copyinv: () => copyText(($('#invtextout') || {}).value || '', 'Texte copié. Collez-le dans la messagerie de votre choix.'),
+    installerappli: () => installerAppli(),
     sendscan: actSendScan,
     acceptff: actAcceptFF,
     refuseff: actRefuseFF,
@@ -4667,6 +4674,23 @@ button.chip{cursor:pointer;font:inherit}
   function registerWorker() {
     if (!('serviceWorker' in navigator)) return Promise.resolve(null);
     return navigator.serviceWorker.register('sw.js').catch(() => null);
+  }
+  // Installation depuis le navigateur (Android, ordinateur) : quand il la propose, une carte la montre sur l’écran de création et l’écran d’accueil.
+  // La carte se met à jour sur place : la saisie en cours d’un formulaire n’est pas perdue.
+  let installation = null;   // invitation d’installation du navigateur, gardée pour l’ouvrir au toucher
+  const majInstallation = () => { const zone = document.getElementById('carte-installation'); if (zone) zone.innerHTML = carteInstallation(); };
+  function carteInstallation() {
+    if (!installation || standalone() || enAppStore()) return '';
+    return '<section class="card" style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><div style="flex:1;min-width:0"><b>Installer Pli Scellé</b><p class="hint" style="margin:4px 0 0">Elle s’ouvre ensuite comme une appli, depuis l’écran d’accueil de ce téléphone.</p></div><button class="btn btn-primary btn-inline" data-act="installerappli">Installer</button></section>';
+  }
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installation = e; majInstallation(); });
+  window.addEventListener('appinstalled', () => { installation = null; majInstallation(); });
+  async function installerAppli() {
+    const e = installation;
+    if (!e) return;
+    installation = null;
+    majInstallation();
+    try { await e.prompt(); } catch (err) { /* le navigateur refuse : rien à faire */ }
   }
   // L’abonnement de cet appareil est enregistré au relais pour la boîte, avec le secret de la boîte.
   // Le service worker doit être actif avant l’abonnement : on attend au plus 8 s.

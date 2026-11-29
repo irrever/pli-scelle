@@ -430,6 +430,12 @@ button.chip{cursor:pointer;font:inherit}
 .verrou-carte .cr-chiffre{color:var(--accent)}
 .verrou-arc{transition:stroke-dashoffset 1s linear}
 .verrou-titre{margin:0;font-weight:600;font-size:17px;color:var(--ink)}
+/* Fenêtre « Installer l’appli » : iPhone qui ouvre le site dans Safari */
+#fenetre-appstore{position:fixed;inset:0;z-index:60}
+.appstore-fond{position:absolute;inset:0;background:rgba(16,35,58,.45)}
+.appstore-carte{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100% - 32px));box-sizing:border-box;background:var(--surface);border-radius:22px;box-shadow:var(--shadow);padding:22px 20px 20px;display:flex;flex-direction:column;gap:12px;text-align:center}
+.appstore-carte h2{margin:0;font-size:20px;color:var(--ink)}
+.appstore-carte p{margin:0;color:var(--muted)}
 .bubble-pieces{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .bubble-lien{color:inherit;font-weight:600;text-decoration:underline;word-break:break-all}
 .bubble-evt{display:inline-block;font-weight:600}
@@ -486,7 +492,8 @@ button.chip{cursor:pointer;font:inherit}
   const EMP = {};   // emblème de chaque contact, calculé une fois (clé : identité + contact)
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
-  const APP_VERSION = 'v160';
+  const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
+  const APP_VERSION = 'v161';
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
   // Le nom n’est pas encore choisi : il ne s’écrit qu’ici (et dans les libellés générés).
   const MONNAIE = { un: 'sceau', pluriel: 'sceaux' };
@@ -543,6 +550,27 @@ button.chip{cursor:pointer;font:inherit}
   const creationPrete = () => PAIEMENT_ACTIF && (creditsAgent() > 0 || soldeMonnaie() >= COUTS.agentDouble);
   // Message quand une option ne peut pas être payée : hors de l’appli iPhone, il n’y a rien à payer.
   const messageSansSceaux = (cout, pour) => PAIEMENT_ACTIF ? 'Il vous faut ' + libMonnaie(cout) + ' pour ' + pour + '. Votre solde : ' + libMonnaie(soldeMonnaie()) + '.' : 'Disponible dans l’appli iPhone.';
+  // Pour un iPhone qui ouvre le site dans Safari (pas dans l’appli) : lien vers la fiche App Store.
+  const lienAppStore = () => (surIphone() && !standalone() && !enAppStore()) ? ' <a href="' + APP_STORE_URL + '">Voir l’appli sur l’App Store</a>' : '';
+  const bandeauAppStore = () => lienAppStore() ? '<p class="hint" style="margin:8px 4px 0">' + lienAppStore().trim() + '</p>' : '';
+  // Fenêtre « Installer l’appli » pour un iPhone qui ouvre le site dans Safari. Elle se ferme avec « Plus tard » et ne revient pas pendant 7 jours.
+  // Safari ne dit pas à la page si l’appli est déjà installée : la fenêtre s’affiche donc à ces visiteurs, sauf à ceux qui l’ont fermée.
+  const RAPPEL_APPSTORE = 7 * 24 * 3600 * 1000;
+  function montrerFenetreAppStore() {
+    let zone = document.getElementById('fenetre-appstore');
+    const ouverte = surIphone() && !standalone() && !enAppStore() && Date.now() - LSG.get('appstoreFerme', 0) > RAPPEL_APPSTORE;
+    if (!ouverte) { if (zone) zone.remove(); return; }
+    if (zone) return;
+    zone = document.createElement('div');
+    zone.id = 'fenetre-appstore';
+    zone.innerHTML = '<div class="appstore-fond" data-act="fermerappstore"></div>' +
+      '<div class="appstore-carte" role="dialog" aria-modal="true" aria-labelledby="appstore-titre">' +
+      '<h2 id="appstore-titre">Installer Pli Scellé</h2>' +
+      '<p>Écrivez à vos proches depuis votre iPhone, sans numéro ni e-mail. L’appli est sur l’App Store.</p>' +
+      '<a class="btn btn-primary" href="' + APP_STORE_URL + '">Installer l’appli</a>' +
+      '<button class="btn btn-ghost" type="button" data-act="fermerappstore">Plus tard</button></div>';
+    document.body.appendChild(zone);
+  }
   function payerCreationAgent() {
     if (!PAIEMENT_ACTIF) return false;
     if (creditsAgent() > 0) return LSG.set('credits.agentDouble', creditsAgent() - 1);
@@ -577,7 +605,7 @@ button.chip{cursor:pointer;font:inherit}
     let lignes, note;
     if (etat === 'indisponible') {
       lignes = '';
-      note = 'Disponible dans l’appli iPhone. Rien ne s’active ni ne se débite sur le web.';
+      note = 'Disponible dans l’appli iPhone. Rien ne s’active ni ne se débite sur le web.' + lienAppStore();
     } else if (etat === 'credit') {
       lignes = '<div><span>Crédit disponible</span><b>' + credits + '</b></div><div><span>Votre solde</span><b>' + solde + ' ' + SCEAUX_HTML + '</b></div><div class="zero"><span>' + quand + '</span><b>0 ' + SCEAUX_HTML + '</b></div>';
       note = agent ? 'Vous avez déjà payé un agent double : rien n’est débité à la création.' : 'Vous avez déjà acheté cette option : le crédit est utilisé, rien n’est débité.';
@@ -2957,6 +2985,7 @@ button.chip{cursor:pointer;font:inherit}
     const surConversation = S.screen === 'conv' && !!flashTexte;
     app.innerHTML = maj + (surConversation ? '' : flash) + html;
     montrerFeuille();
+    montrerFenetreAppStore();
     if (surConversation && !messageBasConversation(flashTexte.t, flashTexte.ok)) app.insertAdjacentHTML('afterbegin', flash);
     app.classList.toggle('meme-ecran', same);   // même écran redessiné : il ne rejoue pas son apparition
     hydrateVoices();
@@ -3168,7 +3197,7 @@ button.chip{cursor:pointer;font:inherit}
       return bqLigne(p.nom, '<div class="bq-sub">' + contenu.charAt(0).toUpperCase() + contenu.slice(1) + '</div><div class="bq-acc">Économie : ' + bqLibelle(economie) + '</div>', bqChiffre(p.prix), MONNAIE.pluriel, boutonBoutique('pack:' + k, 'Acheter', true));
     }).join('');
     return '<div class="screen">' + topbar({ back: 'accueil', title: 'Boutique' }) +
-      (PAIEMENT_ACTIF ? '' : notice('info', 'Disponible dans l’appli iPhone. Les sceaux s’achètent là-bas.')) +
+      (PAIEMENT_ACTIF ? '' : notice('info', 'Disponible dans l’appli iPhone. Les sceaux s’achètent là-bas.') + bandeauAppStore()) +
       '<section class="bq-solde" aria-label="Solde">' +
         '<div class="bq-solde-haut"><span class="bq-etiq">Solde</span><div class="bq-qr" aria-hidden="true"><div class="qr-build">' + qrDecorCells() + '</div></div></div>' +
         '<div class="bq-solde-n"><b>' + bqChiffre(solde) + '</b><span>' + MONNAIE.pluriel + '</span></div>' +
@@ -3248,7 +3277,7 @@ button.chip{cursor:pointer;font:inherit}
   }
   function viewRecharger() {
     return '<div class="screen">' + topbar({ back: 'boutique', title: 'Recharger' }) +
-      (PAIEMENT_ACTIF ? '' : notice('info', 'Disponible dans l’appli iPhone. Les sceaux s’achètent là-bas.')) +
+      (PAIEMENT_ACTIF ? '' : notice('info', 'Disponible dans l’appli iPhone. Les sceaux s’achètent là-bas.') + bandeauAppStore()) +
       '<p class="bq-solde-ligne">Solde : <b>' + bqLibelle(soldeMonnaie()) + '</b></p>' +
       '<h2 class="bq-titre-page">Rechargez votre compte</h2>' +
       '<div class="bq-recharge"><div class="bq-grille">' + RECHARGES.map((r) => bqTuile(r)).join('') + '</div></div>' +
@@ -4322,6 +4351,7 @@ button.chip{cursor:pointer;font:inherit}
     regen: () => { S.draftPseudo = genPseudo(); const champ = $('#pseudo'); if (champ) champ.value = S.draftPseudo; go('creer', S.arg); },
     copyinv: () => copyText(($('#invtextout') || {}).value || '', 'Texte copié. Collez-le dans la messagerie de votre choix.'),
     installerappli: () => installerAppli(),
+    fermerappstore: () => { LSG.set('appstoreFerme', Date.now()); montrerFenetreAppStore(); },
     sendscan: actSendScan,
     acceptff: actAcceptFF,
     refuseff: actRefuseFF,

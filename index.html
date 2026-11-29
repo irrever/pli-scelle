@@ -486,7 +486,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP = {};   // emblème de chaque contact, calculé une fois (clé : identité + contact)
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
-  const APP_VERSION = 'v158';
+  const APP_VERSION = 'v159';
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
   // Le nom n’est pas encore choisi : il ne s’écrit qu’ici (et dans les libellés générés).
   const MONNAIE = { un: 'sceau', pluriel: 'sceaux' };
@@ -1948,12 +1948,17 @@ button.chip{cursor:pointer;font:inherit}
         '<label class="label" for="s2">Répétez le code secret</label>' +
         '<input id="s2" class="field" type="password" autocomplete="new-password">' +
         '<p class="hint">Il ouvre l’application sur cet appareil. Il ne se récupère pas.</p>' +
-        '<label style="display:flex;gap:10px;align-items:flex-start;font-size:16px;color:var(--ink-2);margin-top:10px"><input id="averti" type="checkbox" style="margin-top:4px;flex:none"><span>J’ai compris : si je me trompe trois fois de suite au déverrouillage, tous les messages que j’ai reçus sont effacés.</span></label>' +
+        '<label style="display:flex;gap:10px;align-items:flex-start;font-size:16px;color:var(--ink-2);margin-top:10px"><input id="averti" type="checkbox" style="margin-top:4px;flex:none"><span>' +
+          (ajout
+            ? 'J’ai compris : un mauvais code de l’agent double ne fait rien, ni message ni effacement. Mais trois erreurs sur le code de la première identité, au déverrouillage, effacent les messages reçus des deux identités.'
+            : 'J’ai compris : si je me trompe trois fois de suite au déverrouillage, tous les messages que j’ai reçus sont effacés.') +
+        '</span></label>' +
         formStatus() +
       '</div>' +
       qrDecorCard() +
       '<div class="dock stack" style="position:static"><button class="btn btn-primary" data-act="create">' + libelleCreation() + '</button>' +
-        (S.arg === 'invite' ? '' : S.arg === 'sauvegarde'
+        // Agent double : pas de reprise de sauvegarde. Le lien quitterait ce parcours pour une création d’identité principale.
+        (S.arg === 'invite' || ajout ? '' : S.arg === 'sauvegarde'
           ? '<button class="btn btn-ghost" data-act="go" data-arg="creer">Je n’ai pas de sauvegarde</button>'
           : '<button class="btn btn-ghost" data-act="go" data-arg="creer|sauvegarde">J’ai une sauvegarde de mes contacts</button>') +
       '</div>' +
@@ -3132,7 +3137,7 @@ button.chip{cursor:pointer;font:inherit}
   const bqChiffre = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   const bqLibelle = (n) => bqChiffre(n) + ' ' + (n > 1 ? MONNAIE.pluriel : MONNAIE.un);
   // Crédits d’option dans le compte, sous le titre de l’option.
-  const compteOption = (cle) => { const n = creditsOption(cle); return n ? '<div class="bq-acc">Dans votre compte : ' + n + '</div>' : ''; };
+  const compteOption = (cle) => { const n = creditsOption(cle); return n ? '<div class="bq-acc">Dans votre compte : ' + n + (n > 1 ? ' crédits' : ' crédit') + '</div>' : ''; };
   function bqLigne(titre, sous, prix, unite, action) {
     return '<div class="bq-ligne"><div class="bq-texte"><div class="bq-titre">' + titre + '</div>' + sous + '</div>' +
       '<div class="bq-prix"><div class="bq-prix-n">' + prix + '</div><div class="bq-prix-u">' + unite + '</div>' + action + '</div></div>';
@@ -3144,7 +3149,7 @@ button.chip{cursor:pointer;font:inherit}
     const pct = Math.min(100, Math.round(solde / complet * 1000) / 10);
     const credits = creditsAgent();
     const nomsOptions = { agentDouble: 'agent double', codeUrgence: 'code d’urgence', sauvegarde: 'sauvegarde' };
-    const payeAcc = credits ? '<div class="bq-acc">Payé ×' + credits + ' : touchez pour le créer.</div>' : '';
+    const payeAcc = credits ? '<div class="bq-acc">Dans votre compte : ' + credits + (credits > 1 ? ' crédits' : ' crédit') + '. Touchez pour le créer.</div>' : '';
     const options = [
       bqLigne('Agent double', payeAcc + '<div class="bq-sub">À chaque création. Lié à l’identité. Effacé : à racheter.</div>', bqChiffre(COUTS.agentDouble), MONNAIE.pluriel, boutonBoutique('agentDouble', 'Acheter un crédit', false)),
       bqLigne('Code d’urgence', '<div class="bq-sub">Valable tant que l’identité existe.</div>' + compteOption('codeUrgence'), bqChiffre(COUTS.codeUrgence), 'sceaux', boutonBoutique('codeUrgence', 'Acheter', false)),

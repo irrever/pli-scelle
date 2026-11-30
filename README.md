@@ -66,6 +66,22 @@ La notification affiche seulement « Une nouvelle activité vous attend. ». Le 
 
 Pour changer de clés, il faut refaire l'inscription de chaque appareil : désactiver puis réactiver les notifications dans « Mon identité ».
 
+### Appli de l'App Store (APNs)
+
+L'appli installée depuis l'App Store reçoit les notifications par Apple (APNs). En plus des étapes ci-dessus :
+
+1. Lancer `notifications-apns.sql` dans l'éditeur SQL, après `notifications.sql`.
+2. Dans le compte développeur Apple (Certificates, Identifiers & Profiles → Keys), créer une clé avec « Apple Push Notifications service (APNs) ». Le fichier `.p8` ne se télécharge qu'une fois. Notez l'identifiant de la clé (Key ID).
+3. Ajouter ces secrets à la fonction `push` :
+   - `APNS_KEY_P8` : le contenu complet du fichier `.p8`, lignes BEGIN et END comprises.
+   - `APNS_KEY_ID` : l'identifiant de la clé.
+   - `APNS_TEAM_ID` : `42A7X75D6D`.
+   - `APNS_BUNDLE_ID` : `me.pliscelle.fr` (facultatif, c'est la valeur par défaut).
+4. Redéployer la fonction `push` avec le nouveau `index.ts`.
+5. Dans Xcode, ajouter la capacité « Push Notifications » à la cible de l'appli, puis produire un nouveau build.
+
+Le fichier `.p8` ne doit jamais être publié dans le dépôt.
+
 ## Garder ses contacts
 
 - **Sauvegarder** : Mon identité → « Sauvegarder mes contacts ». Le fichier, chiffré par votre code secret, contient vos contacts et de quoi reprendre le lien avec chacun. Gardez-le comme un mot de passe. L'option coûte 200 sceaux à l'achat ou à l'activation, une fois par identité (voir Boutique).
@@ -99,6 +115,7 @@ Installer une sauvegarde ne coûte rien. Les achats ne sont pas encore branchés
 - `boites-fermees.sql` : la boîte d'une identité supprimée ne reçoit plus rien, à lancer après `securite-envois.sql`.
 - `fichiers-prives.sql` : la table et les fonctions des photos et documents, à lancer après `securite-envois.sql`.
 - `notifications.sql` : les abonnements et l'appel au serveur d'envoi, à lancer après `securite-envois.sql`.
+- `notifications-apns.sql` : les abonnements de l'appli App Store (APNs), à lancer après `notifications.sql`.
 - `sauvegardes-usage-unique.sql` : la table et la fonction qui refusent une seconde installation de la même sauvegarde, à lancer une fois dans Supabase.
 - `purges-quotas.sql` : ménage, quotas et réglages du relais, à lancer en dernier.
 - `sw.js` : le service worker, qui affiche la notification.

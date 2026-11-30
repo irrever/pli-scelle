@@ -4,7 +4,7 @@
 // Elle envoie une notification vide : aucun texte, aucun nom, aucun contenu ne quitte le serveur.
 // Le téléphone affiche seulement « Une nouvelle activité vous attend. ».
 //
-// Secrets du projet : VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY.
+// Secrets du projet : VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (navigateurs) ; APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID, APNS_BUNDLE_ID (appli App Store).
 // SUPABASE_URL et SUPABASE_SECRET_KEYS sont fournies par Supabase : rien à ajouter.
 // Déployée sans vérification de jeton (verify_jwt = false) : le relais l’appelle sans authentification.
 //
@@ -28,6 +28,10 @@ type Env = {
   SUPABASE_SERVICE_ROLE_KEY: string;
   VAPID_PUBLIC_KEY: string;
   VAPID_PRIVATE_KEY: string;
+  APNS_KEY_P8?: string;     // contenu du fichier .p8 (clé APNs du compte développeur)
+  APNS_KEY_ID?: string;     // identifiant de cette clé (10 caractères)
+  APNS_TEAM_ID?: string;    // identifiant d’équipe Apple
+  APNS_BUNDLE_ID?: string;  // identifiant de l’appli (me.pliscelle.fr)
 };
 type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -60,6 +64,42 @@ export async function vapidAuthorization(endpoint: string, publicKey: string, pr
   })));
   const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(head + '.' + body));
   return 'vapid t=' + head + '.' + body + '.' + b64u(new Uint8Array(sig)) + ', k=' + publicKey;
+}
+
+// Notifications natives (APNs) pour l’appli de l’App Store. Même contenu vide que sur le web : « Une nouvelle activité vous attend. ».
+const APNS_HOTE = 'https://api.push.apple.com';
+const APNS_CORPS = JSON.stringify({ aps: { alert: { body: 'Une nouvelle activité vous attend.' }, sound: 'default' } });
+let jetonApns: { valeur: string; emis: number } | null = null;
+
+// Jeton de fournisseur APNs (ES256), signé avec la clé .p8. Apple limite les renouvellements : on le garde 40 minutes (il est valable 60).
+export async function jetonApnsSigne(cleP8: string, cleId: string, equipeId: string, now: number): Promise<string> {
+  if (jetonApns && now - jetonApns.emis < 40 * 60 * 1000) return jetonApns.valeur;
+  const contenu = cleP8.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+  const der = Uint8Array.from(atob(contenu), (c) => c.charCodeAt(0));
+  const cle = await crypto.subtle.importKey('pkcs8', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const entete = b64u(enc.encode(JSON.stringify({ alg: 'ES256', kid: cleId })));
+  const charge = b64u(enc.encode(JSON.stringify({ iss: equipeId, iat: Math.floor(now / 1000) })));
+  const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, cle, enc.encode(entete + '.' + charge));
+  const valeur = entete + '.' + charge + '.' + b64u(new Uint8Array(signature));
+  jetonApns = { valeur, emis: now };
+  return valeur;
+}
+
+// Envoi à un appareil Apple : l’adresse de l’appareil (jeton) va dans l’URL, le contenu est celui ci-dessus.
+async function envoyerApns(jeton: string, env: Env, fetchFn: Fetcher, now: number): Promise<Response> {
+  const auth = await jetonApnsSigne(env.APNS_KEY_P8 ?? '', env.APNS_KEY_ID ?? '', env.APNS_TEAM_ID ?? '', now);
+  return fetchFn(APNS_HOTE + '/3/device/' + jeton, {
+    method: 'POST',
+    headers: {
+      authorization: 'bearer ' + auth,
+      'apns-topic': env.APNS_BUNDLE_ID ?? 'me.pliscelle.fr',
+      'apns-push-type': 'alert',
+      'apns-priority': '10',
+      'apns-expiration': String(Math.floor(now / 1000) + 3600),
+      'content-type': 'application/json',
+    },
+    body: APNS_CORPS,
+  });
 }
 
 const json = (status: number, body: unknown): Response =>
@@ -105,11 +145,19 @@ export async function handle(req: Request, env: Env, fetchFn: Fetcher, now: numb
   const last = rows[0].last_push_at ? Date.parse(rows[0].last_push_at) : 0;
   if (now - last < RATE_LIMIT_MS) { journal('une notification a été envoyée il y a moins de 15 s : pas de nouvel envoi'); return json(200, { ok: true }); }
 
-  // 3. Envoi : notification vide, en-tête signé.
-  const endpoint: string = rows[0].subscription.endpoint;
-  journal('envoi au service de notification :', new URL(endpoint).host);
-  const auth = await vapidAuthorization(endpoint, env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, now);
-  const res = await fetchFn(endpoint, { method: 'POST', headers: { TTL: '3600', Urgency: 'normal', Authorization: auth } });
+  // 3. Envoi : notification vide. Appareil Apple (appli de l’App Store) : APNs. Navigateur : notification web signée.
+  const abonnement = rows[0].subscription || {};
+  let res: Response;
+  if (typeof abonnement.apns === 'string') {
+    if (!env.APNS_KEY_P8 || !env.APNS_KEY_ID || !env.APNS_TEAM_ID) { journal('APNs : secrets manquants, rien envoyé'); return json(200, { ok: true }); }
+    journal('envoi à Apple (APNs)');
+    res = await envoyerApns(abonnement.apns, env, fetchFn, now);
+  } else {
+    const endpoint: string = abonnement.endpoint;
+    journal('envoi au service de notification :', new URL(endpoint).host);
+    const auth = await vapidAuthorization(endpoint, env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, now);
+    res = await fetchFn(endpoint, { method: 'POST', headers: { TTL: '3600', Urgency: 'normal', Authorization: auth } });
+  }
   if (res.status === 404 || res.status === 410) {
     // Abonnement périmé (appareil désinstallé, notifications retirées) : on l’oublie.
     journal('service de notification : abonnement périmé (' + res.status + '), oublié');
@@ -157,6 +205,10 @@ if (typeof Deno !== 'undefined') {
         SUPABASE_SERVICE_ROLE_KEY: cle.valeur,
         VAPID_PUBLIC_KEY: Deno.env.get('VAPID_PUBLIC_KEY') ?? '',
         VAPID_PRIVATE_KEY: Deno.env.get('VAPID_PRIVATE_KEY') ?? '',
+        APNS_KEY_P8: Deno.env.get('APNS_KEY_P8') ?? '',
+        APNS_KEY_ID: Deno.env.get('APNS_KEY_ID') ?? '',
+        APNS_TEAM_ID: Deno.env.get('APNS_TEAM_ID') ?? '',
+        APNS_BUNDLE_ID: Deno.env.get('APNS_BUNDLE_ID') ?? 'me.pliscelle.fr',
       };
       journal('secrets : publique', env.VAPID_PUBLIC_KEY ? 'présente' : 'MANQUANTE', '| privée', env.VAPID_PRIVATE_KEY ? 'présente' : 'MANQUANTE', '| clé de service', cle.nom);
       return await handle(req, env, fetch, Date.now());

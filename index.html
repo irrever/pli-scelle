@@ -494,7 +494,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v164';
+  const APP_VERSION = 'v165';
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
   // Le nom n’est pas encore choisi : il ne s’écrit qu’ici (et dans les libellés générés).
   const MONNAIE = { un: 'sceau', pluriel: 'sceaux' };
@@ -2677,7 +2677,7 @@ button.chip{cursor:pointer;font:inherit}
         'Ces dix mots forment l’empreinte de votre conversation. Ils sont calculés à partir des clés de chiffrement des deux personnes, et doivent être identiques sur les deux téléphones.',
         'Une seule comparaison suffit, au moment d’ajouter le contact. Que ce soit en face à face ou à distance, l’appli choisit trois de ces dix mots et les demande : l’une des deux personnes les touche sur son écran, et l’appli compare elle-même. S’ils sont identiques, personne ne s’est intercalé pour lire ou modifier vos messages : vous pouvez alors communiquer en toute sécurité.',
         'Vous n’avez rien à revérifier ensuite, quel que soit le nombre de messages. Il faudra seulement recommencer si l’un de vous recrée son identité. Si les mots ne sont pas identiques, ne faites pas confiance à ce lien : coupez-le, puis recréez-le ensemble, face à face ou à distance.',
-        'Pli Scellé chiffre les messages sur votre téléphone : seuls vous deux pouvez les lire. Il n’y a ni compte, ni numéro de téléphone, et le serveur qui transporte les messages ne voit que du contenu chiffré.'
+        'Pli Scellé chiffre les messages pendant leur envoi : seuls vous deux pouvez les lire. Il n’y a ni compte, ni numéro de téléphone, et le serveur qui transporte les messages ne voit que du contenu chiffré. Une fois reçus, les messages restent sur votre téléphone, en clair, jusqu’à leur effacement par l’appli.'
       ], S.motsCle.mots) + '<div class="dock" style="position:static"><button class="btn btn-ghost" data-act="motsafficher">Masquer les mots</button></div>';
   }
   // Renomme un contact existant. Le nom ne change que sur cet appareil : l’autre personne garde le sien.
@@ -2911,7 +2911,7 @@ button.chip{cursor:pointer;font:inherit}
     return '<div class="screen">' +
       '<div><p class="eyebrow">Étape 2 sur 4</p><h1>Votre identité est prête</h1><p class="lead" style="margin-top:6px">Pli Scellé est une messagerie privée, sans compte ni numéro : vous reliez vos contacts un par un, puis vous écrivez.</p></div>' +
       '<div class="id-card"><div class="id-top"><span>PLI SCELLÉ</span><span>IDENTITÉ</span></div><div class="id-body"><div class="id-main"><div class="id-label">Mon pseudo</div><div class="id-name">' + esc(S.me.pseudo) + '</div></div><div class="id-qr" aria-hidden="true"><div class="qr-build">' + qrDecorCells() + '</div></div></div><div class="id-foot">Ni numéro, ni e-mail. Ce pseudo permet seulement de vous écrire.</div></div>' +
-      '<section class="card"><h2>Vos messages restent privés</h2><p class="hint">Pli Scellé chiffre vos messages sur ce téléphone : seuls vous et votre contact pouvez les lire. Vos clés restent sur cet appareil, protégées par votre code secret, qui ne se récupère pas.</p></section>' +
+      '<section class="card"><h2>Vos messages restent privés</h2><p class="hint">Pli Scellé chiffre vos messages pendant leur envoi : seuls vous et votre contact pouvez les lire. Une fois reçus, ils restent en clair sur cet appareil, jusqu’à leur effacement. Vos clés restent sur cet appareil, protégées par votre code secret, qui ne se récupère pas.</p></section>' +
       (S.bioAvail ? '<section class="card"><h2>Déverrouiller plus vite ?</h2><p class="hint">Face ID ou l’empreinte peuvent ouvrir l’appli à la place du code. Ce n’est qu’un raccourci : le visage ou l’empreinte restent dans le téléphone, dans sa zone sécurisée. Attention : quelqu’un qui vous oblige à présenter votre visage ou votre doigt peut ouvrir l’appli sans que le code d’urgence soit tapé.</p><button class="btn btn-secondary" data-act="go" data-arg="biometrie">Activer Face ID ou l’empreinte</button></section>' : '') +
       '<div class="dock stack" style="position:static"><button class="btn btn-primary" data-act="go" data-arg="reprendre">Continuer</button></div>' +
     '</div>';
@@ -4872,7 +4872,7 @@ button.chip{cursor:pointer;font:inherit}
   function notifHintHTML() {
     if (surIphone() && !standalone() && !enAppStore()) return '<p class="hint">Sur iPhone, ajoutez d’abord l’appli à l’écran d’accueil : Partager → Sur l’écran d’accueil. Ouvrez-la ensuite depuis cette icône pour activer les notifications.</p>';
     if (getPrefs().notif && !getPrefs().push) return '<p class="hint">L’envoi quand l’appli est fermée n’est pas encore prêt. Touchez la ligne « Notifications » pour réessayer.</p>';
-    return '<p class="hint">La notification affiche seulement « Une nouvelle activité vous attend. ». Son : celui des notifications de votre téléphone, qui ne change pas avec la sonnerie de l’appli.</p>';
+    return '<p class="hint">La notification affiche seulement « Une nouvelle activité vous attend. ». ' + (surIphone() ? 'Sur iPhone, elle passe par le service de notification d’Apple. ' : '') + 'Son : celui des notifications de votre téléphone, qui ne change pas avec la sonnerie de l’appli.</p>';
   }
   async function actToggleSound() {
     // Sur l’agent double : le réglage s’affiche, sans son et sans effet.

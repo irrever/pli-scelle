@@ -526,7 +526,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v167';
+  const APP_VERSION = 'v168';
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
   // Le nom n’est pas encore choisi : il ne s’écrit qu’ici (et dans les libellés générés).
   const MONNAIE = { un: 'sceau', pluriel: 'sceaux' };
@@ -3021,8 +3021,9 @@ button.chip{cursor:pointer;font:inherit}
     const focusId = same && act && (act.id === 'draft' || act.id === 'linkIn' || act.id === 'recherche') ? act.id : null;
     let html;
     try { html = fn(); } catch (e) { console.error(e); html = '<div class="screen">' + notice('err', 'Affichage impossible : ' + esc(e.message)) + '</div>'; }
-    const flash = S.flash ? notice(S.flash.ok ? 'ok' : 'info', esc(S.flash.t)) : '';
-    const flashTexte = S.flash ? { t: S.flash.t, ok: !!S.flash.ok } : null;
+    // Un message d’état (« Achat validé », « Le code ne correspond pas »…) rejoint le volet des messages, comme les autres.
+    const messageVolet = !!S.flash;
+    if (S.flash) voletAjouter({ t: S.flash.t, ok: S.flash.ok });
     S.flash = null; S.needRender = false;
     const hauteur = window.visualViewport ? window.visualViewport.height : window.innerHeight;
     const pres = hauteur + window.scrollY >= document.documentElement.scrollHeight - 160 || !!S.forceBas;   // en bas, ou message envoyé à l’instant
@@ -3032,7 +3033,7 @@ button.chip{cursor:pointer;font:inherit}
     const defile = window.scrollY;
     // Coque de la conversation (barre et zone de saisie, sans le fil) : si elle n’a pas changé, seul le fil est remplacé.
     let coque = null, fil = null;
-    if (S.screen === 'conv' && !flash && !maj) {
+    if (S.screen === 'conv' && !messageVolet && !maj) {
       const c = contacts().find((x) => x.cid === S.arg);
       if (c) { fil = convFilHTML(c); const i = html.indexOf(fil); if (i >= 0) coque = html.slice(0, i) + html.slice(i + fil.length); }
     }
@@ -3046,11 +3047,10 @@ button.chip{cursor:pointer;font:inherit}
     }
     app.__coque = coque;
     // Sur la conversation, le message part près de la zone de saisie : il reste à la vue, au lieu de se perdre en haut.
-    const surConversation = S.screen === 'conv' && !!flashTexte;
-    app.innerHTML = maj + (surConversation ? '' : flash) + html;
+    app.innerHTML = maj + html;
     montrerFeuille();
     montrerFenetreAppStore();
-    if (surConversation && !messageBasConversation(flashTexte.t, flashTexte.ok)) app.insertAdjacentHTML('afterbegin', flash);
+    if (messageVolet) voletRendu();   // la cloche de la barre, redessinée avec l’écran, affiche le nouveau compte
     app.classList.toggle('meme-ecran', same);   // même écran redessiné : il ne rejoue pas son apparition
     hydrateVoices();
     Object.keys(keep).forEach((id) => { const el = document.getElementById(id); if (el) el.value = keep[id]; });
@@ -3074,16 +3074,6 @@ button.chip{cursor:pointer;font:inherit}
     el.hidden = false;
   }
   // Un message sur la conversation : juste au-dessus de la zone de saisie, pendant 3 secondes.
-  function messageBasConversation(t, ok) {
-    const compo = document.querySelector('#app .composer');
-    if (!compo) return false;
-    const el = document.createElement('div');
-    el.className = 'status msg-saisie ' + (ok ? 'status-ok' : 'status-info');
-    el.textContent = t;
-    compo.prepend(el);
-    setTimeout(() => el.remove(), 3000);
-    return true;
-  }
   // Le volet des messages : ce qui vient de se passer, dans un volet au-dessus de l’écran. Il reste jusqu’à la croix ou « Compris ».
   // Vert = réussite, orange = à savoir (sans indication), rouge = erreur ou refus. La cloche rouge de la barre le rouvre.
   const PICTO_VOLET = { ok: '✓', warn: '!', danger: '×' };

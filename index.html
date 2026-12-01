@@ -241,6 +241,27 @@ button.word{color:var(--ink);font:inherit;font-weight:600;text-align:left;width:
 .demo-onglets{display:flex;gap:6px}
 .demo-onglets button{flex:1;min-height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font:inherit;font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer}
 .demo-onglets button.actif{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+/* photo en aperçu, petite dans le fil */
+.bulle-photo{display:flex;flex-direction:column;gap:6px;padding:6px;cursor:pointer}
+.photo-petite{display:block;width:min(220px,60vw);max-height:260px;object-fit:cover;border-radius:12px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+/* volet des messages et cloche de la barre */
+.cloche-zone{display:inline-flex}
+.cloche{position:relative;width:40px;height:40px;border-radius:12px;border:0;background:transparent;color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.cloche .nb{position:absolute;top:2px;right:0;min-width:18px;height:18px;border-radius:999px;background:var(--danger);color:#fff;font-size:11px;line-height:18px;text-align:center;padding:0 5px;font-weight:600}
+.voile-volet{position:fixed;inset:0;z-index:50;background:rgba(16,35,58,.38)}
+.volet{position:fixed;top:0;left:0;right:0;z-index:51;background:var(--surface);border-radius:0 0 26px 26px;box-shadow:0 18px 40px rgba(16,35,58,.25);padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 18px;max-height:78vh;display:flex;flex-direction:column;gap:12px}
+.volet-tete{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.volet-tete b{font-size:17px;font-weight:600}
+.volet-liste{display:flex;flex-direction:column;gap:10px;overflow:auto;min-height:0}
+.volet-msg{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;padding:12px 14px;border-radius:16px}
+.volet-msg p{margin:0;font-size:15px;line-height:1.45;color:var(--ink)}
+.volet-pastille{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;color:#fff}
+.volet-msg.ok{background:var(--accent-soft)}
+.volet-msg.ok .volet-pastille{background:var(--accent)}
+.volet-msg.warn{background:var(--warn-soft)}
+.volet-msg.warn .volet-pastille{background:var(--warn)}
+.volet-msg.danger{background:var(--danger-soft)}
+.volet-msg.danger .volet-pastille{background:var(--danger)}
 /* marque et écrans d’état */
 .brand{display:flex;align-items:center;gap:10px;padding-top:24px;font:600 16px "Bricolage Grotesque",system-ui,sans-serif}
 .brand-mark{width:36px;height:36px;color:var(--accent)}
@@ -499,12 +520,13 @@ button.chip{cursor:pointer;font:inherit}
   const FICHIER_PHOTO_MAX = 15 * 1024 * 1024, FICHIER_DOC_MAX = 25 * 1024 * 1024, FICHIER_MORCEAU = 96 * 1024, FICHIER_DUREE_MS = 48 * 60 * 60 * 1000;
   const DUREE_TRACE_MS = 10 * 60 * 1000;   // une trace reste 10 minutes, de chaque côté : « Message lu » à la réception, « Envoyé » puis « Reçu » à l’envoi
   const EFFACE_MS = DUREE_TRACE_MS;
+  const photosOuvertes = {};   // photos en aperçu affichées en petit : adresses d’image en mémoire seulement, jamais enregistrées
   const MAX_FAILS = 5;
   const EMP = {};   // emblème de chaque contact, calculé une fois (clé : identité + contact)
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v166';
+  const APP_VERSION = 'v167';
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
   // Le nom n’est pas encore choisi : il ne s’écrit qu’ici (et dans les libellés générés).
   const MONNAIE = { un: 'sceau', pluriel: 'sceaux' };
@@ -821,14 +843,19 @@ button.chip{cursor:pointer;font:inherit}
     if (m.state === 'gone') return now - (m.goneAt || m.until || 0) > EFFACE_MS;
     return m.dir === 'out' && m.state === 'sent' && now - (m.ts || 0) > DUREE_TRACE_ENVOI;
   }
+  // Une photo en aperçu n’est jamais « relisible » : elle se termine à son temps écoulé, ou si son image n’est plus en mémoire.
+  const estPhotoApercu = (m) => !!(m && m.kind === 'fichier' && m.dir === 'in' && m.fichier && m.fichier.genre === 'photo' && m.fichier.apercu);
   function expireOpened() {
     const all = msgsAll(); let ch = false;
-    for (const m of all) if (m.state === 'open' && Date.now() > (m.until || 0)) { if (m.once === false) m.state = 'new'; else { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); } ch = true; }
+    const finPhotos = all.filter((m) => estPhotoApercu(m) && m.state === 'open' && (Date.now() > (m.until || 0) || !photosOuvertes[m.mid]));
+    for (const m of finPhotos) { m.state = 'gone'; m.goneAt = Date.now(); m.vu = true; m.until = 0; ch = true; }
+    for (const m of all) if (m.state === 'open' && Date.now() > (m.until || 0) && !estPhotoApercu(m)) { if (m.once === false) m.state = 'new'; else { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); } ch = true; }
     // Photo ou document reçu et jamais téléchargé : il disparaît de la liste au bout de 48 heures (le relais l’efface aussi).
     for (const m of all) if (m.kind === 'fichier' && m.dir === 'in' && m.state === 'new' && Date.now() - (m.ts || 0) > FICHIER_DUREE_MS) { m.state = 'gone'; m.goneAt = Date.now(); m.expire = true; ch = true; }
     const now = Date.now();
     const reste = all.filter((m) => { if (!traceEffacee(m, now)) return true; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); ch = true; return false; });
     if (ch) LS.set('msgs', reste);
+    finPhotos.forEach((m) => finEffetsPhoto(m));
     return ch;
   }
 
@@ -1549,7 +1576,7 @@ button.chip{cursor:pointer;font:inherit}
     const back = o.backAct
       ? '<button class="iconbtn" data-act="' + o.backAct + '" data-arg="' + esc(o.backArg || '') + '" aria-label="Retour">' + I.back + '</button>'
       : (o.back ? '<button class="iconbtn" data-act="go" data-arg="' + o.back + '" aria-label="Retour">' + I.back + '</button>' : '');
-    return '<header class="topbar' + (back ? '' : ' bare') + '">' + back + '<h1 class="topbar-title">' + (o.titleHTML || esc(o.title || '')) + '</h1><div class="topbar-right">' + (o.right || '') + '</div></header>';
+    return '<header class="topbar' + (back ? '' : ' bare') + '">' + back + '<h1 class="topbar-title">' + (o.titleHTML || esc(o.title || '')) + '</h1><div class="topbar-right">' + (o.right || '') + '<span class="cloche-zone">' + clocheHTML() + '</span></div></header>';
   }
   function notice(kind, text) { if (kind === 'err') return alerteHTML(null, text); return '<div class="status status-' + kind + '">' + text + '</div>'; }
   // Jauge du code secret et du code d’urgence, à la création : elle compte jusqu’au minimum, puis devient verte quand le code est valide.
@@ -3057,16 +3084,38 @@ button.chip{cursor:pointer;font:inherit}
     setTimeout(() => el.remove(), 3000);
     return true;
   }
-  function flashNow(f) {
-    if (S.screen === 'conv' && messageBasConversation(f.t, f.ok)) return;
-    const app = $('#app'); if (!app) return;
-    const el = document.createElement('div');
-    el.className = 'status flash ' + (f.ok ? 'status-ok' : 'status-info');
-    el.textContent = f.t;
-    el.style.margin = '0 0 12px';
-    app.prepend(el);
-    setTimeout(() => el.remove(), 4500);
+  // Le volet des messages : ce qui vient de se passer, dans un volet au-dessus de l’écran. Il reste jusqu’à la croix ou « Compris ».
+  // Vert = réussite, orange = à savoir (sans indication), rouge = erreur ou refus. La cloche rouge de la barre le rouvre.
+  const PICTO_VOLET = { ok: '✓', warn: '!', danger: '×' };
+  const ICONE_FERMER = svg('<path d="M6 6l12 12M18 6 6 18"/>');
+  function voletAjouter(f) {
+    const genre = f.ok === true ? 'ok' : f.ok === false ? 'danger' : 'warn';
+    S.volet = [{ id: Date.now() + Math.random(), genre: genre, t: String(f.t || '') }].concat(S.volet || []).slice(0, 10);
+    S.voletOuvert = true;
+    voletRendu();
   }
+  function clocheHTML() {
+    const n = (S.volet || []).length;
+    if (!n) return '';
+    return '<button class="cloche" type="button" data-act="voletouvrir" aria-label="Voir les messages (' + n + ')">' + I.bell + '<span class="nb">' + n + '</span></button>';
+  }
+  function voletHTML() {
+    if (!S.voletOuvert || !(S.volet || []).length) return '';
+    return '<div class="voile-volet" data-act="voletfermer"></div>' +
+      '<section class="volet" role="dialog" aria-label="Messages">' +
+        '<div class="volet-tete"><b>Messages</b><button class="iconbtn" type="button" data-act="voletfermer" aria-label="Fermer">' + ICONE_FERMER + '</button></div>' +
+        '<div class="volet-liste">' + S.volet.map((m) => '<div class="volet-msg ' + m.genre + '"><span class="volet-pastille" aria-hidden="true">' + PICTO_VOLET[m.genre] + '</span><p>' + esc(m.t) + '</p></div>').join('') + '</div>' +
+        '<button class="btn btn-primary" type="button" data-act="voletcompris">Compris</button>' +
+      '</section>';
+  }
+  function voletRendu() {
+    let racine = document.getElementById('volet-racine');
+    if (!racine) { racine = document.createElement('div'); racine.id = 'volet-racine'; document.body.appendChild(racine); }
+    racine.innerHTML = voletHTML();
+    document.querySelectorAll('.cloche-zone').forEach((z) => { z.innerHTML = clocheHTML(); });
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.voletOuvert) { S.voletOuvert = false; voletRendu(); } });
+  function flashNow(f) { voletAjouter(f); }
   function errText(e) { if (e && e.message) return e.message; if (e && e.code) return 'Base indisponible (' + e.code + ').'; return 'Une erreur est survenue. Réessayez.'; }
   function nameValue() { const el = $('#cname'); return el ? el.value.trim().slice(0, 40) : ''; }
   // Nom obligatoire vide : le champ devient rouge, reçoit le curseur et le message s’affiche. Il redevient normal dès qu’on tape.
@@ -3712,7 +3761,7 @@ button.chip{cursor:pointer;font:inherit}
     Object.keys(localStorage).filter((k) => k.indexOf('pli.credits.') === 0).forEach((k) => localStorage.removeItem(k));   // crédits d’agent double et d’options : tout l’appareil
     Object.keys(localStorage).filter((k) => k.indexOf('pli.acces.') === 0).forEach((k) => localStorage.removeItem(k));
     idActif = 'a';
-    S.priv = null; S.autre = null; S.verrouMessage = null; S.flash = null;
+    S.priv = null; S.autre = null; S.verrouMessage = null; S.flash = null; S.volet = []; S.voletOuvert = false;
     go(presente('a') ? 'verrouille' : 'creer');
   }
   // Code oublié : compte à rebours de 5 secondes, puis l’identité est effacée (contacts prévenus).
@@ -3795,6 +3844,9 @@ button.chip{cursor:pointer;font:inherit}
       S.priv = null; S.autre = null;
       idActif = 'a'; S.me = LS.get('me', null);
     } finally { S.changement = false; }
+    const agrandie = document.getElementById('apercu-photo');
+    if (agrandie && agrandie.dataset.mid) terminerPhoto(agrandie.dataset.mid);   // verrouiller ferme l’agrandissement : la photo est terminée
+    S.volet = []; S.voletOuvert = false;   // les messages du volet ne restent pas à l’écran de verrouillage
     go('verrouille');
   }
   // Ouvre l’identité dont le code est donné, parmi celles-ci. Une identité ne se lit que si son code correspond.
@@ -4169,6 +4221,7 @@ button.chip{cursor:pointer;font:inherit}
   }
   // Tuile d’un fichier : la consigne reste jusqu’au téléchargement ; ensuite la tuile dit qu’il a été effacé.
   function msgFichierHTML(m) {
+    if (estPhotoApercu(m) && m.state === 'open') return photoBulleHTML(m);
     const f = m.fichier || {};
     const doc = f.genre === 'document';
     // Comme une bulle de message : le QR code de la marque remplace le pictogramme du fichier. Fané quand la tuile n’offre plus rien.
@@ -4240,6 +4293,82 @@ button.chip{cursor:pointer;font:inherit}
     return new Blob(morceaux, { type: f.type || 'image/jpeg' });
   }
   // Aperçu seulement : la photo s’affiche dans une fenêtre, sans lien de téléchargement. À la fermeture, elle est effacée du relais.
+  // Photo en aperçu : elle apparaît petite dans le fil, avec le même temps qu’un message. Un toucher l’agrandit, une seule fois.
+  // Elle se termine à la fin de son temps, ou quand son agrandissement est refermé. Elle est alors effacée du relais.
+  function photoBulleHTML(m) {
+    const url = photosOuvertes[m.mid];
+    if (!url) return '';
+    const libre = m.until - Date.now() > 1e12;
+    return '<div class="bubble bubble-ouvert bulle-photo" role="button" tabindex="0" data-act="agrandirphoto" data-arg="' + esc(m.mid) + '">' +
+      '<img class="photo-petite" alt="Photo en aperçu" draggable="false" src="' + esc(url) + '">' +
+      (libre ? '' : '<span class="bubble-timer" data-until="' + esc(m.until) + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span>') +
+    '</div>';
+  }
+  function modifierMessage(mid, fn) {
+    const frais = msgsAll(); const x = frais.find((y) => y.mid === mid);
+    if (x) { fn(x); LS.set('msgs', frais); }
+  }
+  // Fin d’une photo : son image est libérée, et elle est effacée du relais (ou remise en file si le relais ne répond pas).
+  function finEffetsPhoto(m) {
+    const url = photosOuvertes[m.mid];
+    if (url) { URL.revokeObjectURL(url); delete photosOuvertes[m.mid]; }
+    const ov = document.getElementById('apercu-photo');
+    if (ov && ov.dataset.mid === m.mid) ov.remove();
+    const id = m.fichier && m.fichier.id;
+    (async () => {
+      let efface = true;
+      try { const moi = await mailboxOf(S.me.raw); await rpc('pli_piece_delete', { p_mailbox: moi, p_secret: S.me.secret, p_id: id }); } catch (e) { efface = false; }
+      if (!efface) LS.set('fichiersAEffacer', LS.get('fichiersAEffacer', []).concat([id]));
+    })();
+  }
+  function terminerPhoto(mid) {
+    const all = msgsAll(); const m = all.find((x) => x.mid === mid);
+    if (!m || m.state === 'gone') return;
+    m.state = 'gone'; m.goneAt = Date.now(); m.vu = true; m.until = 0;
+    LS.set('msgs', all);
+    finEffetsPhoto(m);
+    render();
+  }
+  async function actOuvrirPhoto(mid) {
+    if (S.telechargement || S.apercuEnCours) return;
+    const m = msgsAll().find((x) => x.mid === mid);
+    if (!m || m.state !== 'new' || !estPhotoApercu(m)) return;
+    const c = contacts().find((x) => x.cid === m.cid);
+    if (!c) return;
+    if (Date.now() - (m.ts || 0) > FICHIER_DUREE_MS) { modifierMessage(mid, (x) => { x.state = 'gone'; x.goneAt = Date.now(); x.expire = true; }); return render(); }
+    S.apercuEnCours = mid;
+    let url = null;
+    try { url = URL.createObjectURL(await recupererFichier(m, c)); }
+    catch (e) {
+      S.apercuEnCours = null;
+      if (e && e.message === 'introuvable') { modifierMessage(mid, (x) => { x.state = 'gone'; x.goneAt = Date.now(); x.expire = true; }); flashNow({ t: 'Ce fichier n’est plus sur le relais : il a expiré.', ok: false }); }
+      else flashNow({ t: 'Ouverture impossible. Vérifiez la connexion, puis réessayez.', ok: false });
+      return render();
+    }
+    S.apercuEnCours = null;
+    photosOuvertes[mid] = url;
+    modifierMessage(mid, (x) => { x.state = 'open'; x.seen = true; x.until = Date.now() + dureeLecture(x.cid); });
+    render();
+  }
+  // Un toucher agrandit la photo, une seule fois. Refermer l’agrandissement la termine.
+  function actAgrandirPhoto(mid) {
+    const m = msgsAll().find((x) => x.mid === mid);
+    const url = photosOuvertes[mid];
+    if (!m || m.state !== 'open' || m.agrandie || !url) return;
+    modifierMessage(mid, (x) => { x.agrandie = true; });
+    const fond = document.createElement('div');
+    fond.id = 'apercu-photo';
+    fond.dataset.mid = mid;
+    fond.className = 'apercu-fond';
+    fond.innerHTML = '<img class="apercu-img" alt="Photo en aperçu" draggable="false" src="' + esc(url) + '">' +
+      '<p class="apercu-note">Aperçu seulement : cette photo ne se télécharge pas. Elle sera effacée à la fermeture.</p>' +
+      '<button type="button" class="btn btn-primary apercu-fermer">Fermer</button>';
+    fond.addEventListener('contextmenu', (e) => e.preventDefault());
+    const fermer = () => { fond.remove(); terminerPhoto(mid); };
+    fond.querySelector('.apercu-fermer').addEventListener('click', fermer);
+    fond.querySelector('.apercu-img').addEventListener('click', fermer);
+    document.body.appendChild(fond);
+  }
   async function actVoirFichier(mid) {
     if (S.telechargement || S.apercuEnCours) return;
     const m = msgsAll().find((x) => x.mid === mid);
@@ -4519,6 +4648,9 @@ button.chip{cursor:pointer;font:inherit}
     essayer: () => { S.essaiReussi = false; S.essaiEchec = false; go('essai-trait'); },
     demo: (a) => demoAller(Number(a)),
     'demo-exemple': () => demoExemple(),
+    voletouvrir: () => { S.voletOuvert = true; voletRendu(); },
+    voletfermer: () => { S.voletOuvert = false; voletRendu(); },
+    voletcompris: () => { S.volet = []; S.voletOuvert = false; voletRendu(); },
     basculer: actBasculer,
     confirmercouperliens: actCouperTousLesLiens,
     enablebio: actEnableBio,
@@ -4560,7 +4692,8 @@ button.chip{cursor:pointer;font:inherit}
     send: actSend,
     reveal: actReveal,
     telechargerfichier: (mid) => actTelechargerFichier(mid),
-    voirfichier: (mid) => actVoirFichier(mid),
+    voirfichier: (mid) => { const m = msgsAll().find((x) => x.mid === mid); return estPhotoApercu(m) ? actOuvrirPhoto(mid) : actVoirFichier(mid); },
+    agrandirphoto: (mid) => actAgrandirPhoto(mid),
     togglefichier: (arg) => { const a = (S.attach || [])[Number(arg)]; if (a) a.apercu = !a.apercu; renderAttach(); },
     fermermsg: (mid) => actFermerMessage(mid),
     setlecture: (arg) => { const [cid, v] = String(arg).split('|'); const cs = contacts(); const c = cs.find((x) => x.cid === cid); if (c) { c.lecture = Number(v); LS.set('contacts', cs); } S.plusOpen = false; S.plusPanneau = null; S.plusMsg = ''; render(); },

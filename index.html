@@ -220,7 +220,7 @@ button.word{color:var(--ink);font:inherit;font-weight:600;text-align:left;width:
 .eyebrow{font:500 12px/1.2 "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 /* carte d’identité */
 .id-card{background:var(--id-bg);color:var(--id-ink);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 28px rgba(16,35,58,.25);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.id-qr{touch-action:none}
+.id-qr{touch-action:none;position:relative}
 .visuellement-cache{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;padding:0;margin:-1px}
 .id-top{display:flex;justify-content:space-between;font:500 11px/1.2 "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.12em;color:var(--id-accent)}
 .id-label{font:500 11px/1.2 "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--id-muted)}
@@ -231,6 +231,16 @@ button.word{color:var(--ink);font:inherit;font-weight:600;text-align:left;width:
 .id-name{overflow-wrap:anywhere}
 .id-qr{flex:none;width:min(88px,25vw)}
 .id-qr .qr-build{width:100%;padding:5px;border-radius:8px}
+/* trait qui suit le doigt sur un QR (essai et démonstration), et démonstration de l’explication */
+.trait-geste{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.demo-carte{position:relative}
+.demo-marques{position:absolute;inset:0;pointer-events:none}
+.demo-marque{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#fff;color:var(--ink);font-weight:700;font-size:14px;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.demo-barre{position:absolute;left:20px;right:20px;bottom:8px;height:4px;border-radius:4px;overflow:hidden;background:rgba(230,237,244,.12);pointer-events:none}
+.demo-barre i{display:block;height:100%;width:0;background:var(--id-accent)}
+.demo-onglets{display:flex;gap:6px}
+.demo-onglets button{flex:1;min-height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font:inherit;font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer}
+.demo-onglets button.actif{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 /* marque et écrans d’état */
 .brand{display:flex;align-items:center;gap:10px;padding-top:24px;font:600 16px "Bricolage Grotesque",system-ui,sans-serif}
 .brand-mark{width:36px;height:36px;color:var(--accent)}
@@ -494,7 +504,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v165';
+  const APP_VERSION = 'v166';
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
   // Le nom n’est pas encore choisi : il ne s’écrit qu’ici (et dans les libellés générés).
   const MONNAIE = { un: 'sceau', pluriel: 'sceaux' };
@@ -3150,13 +3160,145 @@ button.chip{cursor:pointer;font:inherit}
     effacerDonneesIdentite('b');
     idActif = ouverte; S.me = avant; S.priv = avantPriv;
   }
+  // Le résultat de l’essai s’écrit sans redessiner l’écran : le trait reste visible pendant le geste.
+  function montrerResultat(html) {
+    const el = S.screen === 'essai-trait' ? document.getElementById('essai-resultat') : null;
+    if (el) el.innerHTML = html;
+  }
+  // Démonstration des trois gestes sur l’explication : la carte a la taille de celle de « Mon identité ».
+  const DEMO_CONSIGNES = {
+    1: '<b>Ouvrir</b> : maintenez le doigt 2 secondes sur la carte, dans « Mon identité », sans bouger. L’écran du code secret s’ouvre : entrez le code de l’agent double.',
+    2: '<b>Passer</b> : sur la carte, relie trois des quatre coins du QR code d’un trait continu, en moins de 2 secondes, dans n’importe quel sens. Ici et dans l’essai, le trait est vert si le geste est reconnu, rouge sinon. Sur la carte elle-même, rien ne s’affiche. Les deux identités restent ouvertes jusqu’au verrouillage de l’appli.',
+    3: '<b>Fermer</b> : le cadenas, ou trois appuis rapides au même endroit, n’importe où sur l’écran. L’appli revient à votre première identité, sans se verrouiller. Un deuxième appui sur le cadenas verrouille tout et renvoie au code de la première.'
+  };
+  const VERT_GESTE = '#0B6B5C', ROUGE_GESTE = '#B3261E', NOIR_GESTE = '#10233A';
+  const NS_SVG = 'http://www.w3.org/2000/svg';
+  // Trait qui suit le doigt, posé par-dessus un QR : il ne reste que le temps du geste.
+  function ouvrirTrait(qrEl) {
+    const svg = document.createElementNS(NS_SVG, 'svg');
+    const r = qrEl.getBoundingClientRect();
+    svg.setAttribute('class', 'trait-geste');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('viewBox', '0 0 ' + r.width + ' ' + r.height);
+    qrEl.appendChild(svg);
+    return { svg, r, pts: [], couleur: NOIR_GESTE };
+  }
+  function dessinerTrait(t, couleur) {
+    if (couleur) t.couleur = couleur;
+    t.svg.innerHTML = '<polyline points="' + t.pts.map((q) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ') + '" fill="none" stroke="' + t.couleur + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>';
+  }
+  function tracerTrait(t, x, y) {
+    t.pts.push([x - t.r.left, y - t.r.top]);
+    dessinerTrait(t);
+  }
+  // Démonstration : chaque lancement annule le précédent, et rien ne continue hors de l’écran.
+  let demoEtat = { etape: 1, jeton: 0 };
+  const demoPremier = () => (S.autre && S.autre.me ? S.autre.me.pseudo : S.me.pseudo);
+  const demoSeconde = () => S.me.pseudo;
+  const demoEl = (id) => (S.screen === 'seconde-prete' ? document.getElementById(id) : null);
+  const demoPause = (ms, j) => new Promise((r) => setTimeout(r, ms)).then(() => j === demoEtat.jeton && S.screen === 'seconde-prete');
+  function demoChemin(pts, n) {
+    const sortie = [], segs = pts.length - 1;
+    for (let k = 0; k <= n; k++) {
+      const u = (k / n) * segs, i = Math.min(Math.floor(u), segs - 1), v = u - i;
+      sortie.push([pts[i][0] + (pts[i + 1][0] - pts[i][0]) * v, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * v]);
+    }
+    return sortie;
+  }
+  async function demoTracer(t, pts, n, j) {
+    const chemin = demoChemin(pts, n);
+    for (let k = 1; k <= n; k++) {
+      if (!(await demoPause(33, j))) return false;
+      t.pts = chemin.slice(0, k + 1);
+      dessinerTrait(t, NOIR_GESTE);
+    }
+    return true;
+  }
+  function demoRemettre(nom) {
+    const n = demoEl('demo-nom'); if (n) n.textContent = nom;
+    const b = demoEl('demo-barre'); if (b) { b.style.transition = 'none'; b.style.width = '0'; }
+    const q = demoEl('demo-qr'); if (q) q.querySelectorAll('.trait-geste').forEach((s) => s.remove());
+    const m = demoEl('demo-marques'); if (m) m.innerHTML = '';
+    const msg = demoEl('demo-message'); if (msg) msg.innerHTML = '';
+  }
+  function demoAller(n) {
+    demoEtat.jeton += 1; demoEtat.etape = n;
+    document.querySelectorAll('[data-act="demo"]').forEach((b) => b.classList.toggle('actif', Number(b.dataset.arg) === n));
+    const c = demoEl('demo-consigne'); if (c) c.innerHTML = DEMO_CONSIGNES[n];
+    demoRemettre(n === 3 ? demoSeconde() : demoPremier());
+  }
+  async function demoExemple() {
+    const j = ++demoEtat.jeton, n = demoEtat.etape;
+    demoRemettre(n === 3 ? demoSeconde() : demoPremier());
+    const q = demoEl('demo-qr'), barre = demoEl('demo-barre'), msg = demoEl('demo-message'), nom = demoEl('demo-nom'), carte = demoEl('demo-carte'), marques = demoEl('demo-marques');
+    if (!q || !barre || !msg || !carte || !marques) return;
+    if (n === 1) {
+      barre.style.transition = 'width 2s linear'; barre.style.width = '100%';
+      if (!(await demoPause(2000, j))) return;
+      barre.style.transition = 'none'; barre.style.width = '0';
+      msg.innerHTML = notice('info', 'Au bout de 2 secondes, l’écran du code secret s’ouvre.');
+      return;
+    }
+    if (n === 2) {
+      const r = q.getBoundingClientRect(), w = r.width, h = r.height;
+      const a = [0.12 * w, 0.12 * h], b = [0.88 * w, 0.12 * h], c = [0.88 * w, 0.88 * h], m = [0.5 * w, 0.5 * h];
+      const rate = ouvrirTrait(q);
+      if (!(await demoTracer(rate, [a, b, m], 40, j))) return;
+      dessinerTrait(rate, ROUGE_GESTE);
+      msg.innerHTML = notice('info', 'Pas encore : il faut relier trois des quatre coins, d’un trait continu, en moins de 2 secondes.');
+      if (!(await demoPause(1800, j))) return;
+      rate.svg.remove();
+      const reussi = ouvrirTrait(q);
+      if (!(await demoTracer(reussi, [a, b, c], 40, j))) return;
+      dessinerTrait(reussi, VERT_GESTE);
+      msg.innerHTML = notice('ok', 'Le geste est reconnu. Sur la carte, il fait basculer d’identité.');
+      if (!(await demoPause(700, j))) return;
+      if (nom) nom.textContent = demoSeconde();
+      if (!(await demoPause(900, j))) return;
+      reussi.svg.remove();
+      return;
+    }
+    const r = carte.getBoundingClientRect(), x = r.width * 0.5, y = r.height * 0.35;
+    for (let k = 1; k <= 3; k++) {
+      const pastille = document.createElement('div');
+      pastille.className = 'demo-marque';
+      pastille.style.left = x + 'px'; pastille.style.top = y + 'px';
+      pastille.textContent = String(k);
+      marques.appendChild(pastille);
+      if (!(await demoPause(450, j))) return;
+    }
+    if (!(await demoPause(250, j))) return;
+    if (nom) nom.textContent = demoPremier();
+    msg.innerHTML = notice('ok', 'Vous êtes revenu à votre première identité, sans se verrouiller.');
+    if (!(await demoPause(1400, j))) return;
+    marques.innerHTML = '';
+  }
+  function demoHTML() {
+    demoEtat = { etape: 1, jeton: demoEtat.jeton + 1 };   // chaque ouverture de l’explication repart de l’étape 1
+    return '<section class="card"><h2>Pas à pas</h2>' +
+      '<div class="demo-onglets" role="group" aria-label="Choisir un geste">' +
+        '<button type="button" class="actif" data-act="demo" data-arg="1">1 · Ouvrir</button>' +
+        '<button type="button" data-act="demo" data-arg="2">2 · Passer</button>' +
+        '<button type="button" data-act="demo" data-arg="3">3 · Fermer</button>' +
+      '</div>' +
+      '<p class="hint" id="demo-consigne">' + DEMO_CONSIGNES[1] + '</p>' +
+      '<div class="id-card demo-carte" id="demo-carte">' +
+        '<div class="id-top"><span>PLI SCELLÉ</span><span>IDENTITÉ</span></div>' +
+        '<div class="id-body"><div class="id-main"><div class="id-label">Mon pseudo</div><div class="id-name" id="demo-nom">' + esc(demoPremier()) + '</div></div>' +
+        '<div class="id-qr" id="demo-qr" aria-hidden="true"><div class="qr-build">' + qrDecorCells() + '</div></div></div>' +
+        '<div class="id-foot">Ni numéro, ni e-mail. Ce pseudo permet seulement de vous écrire.</div>' +
+        '<div class="demo-marques" id="demo-marques"></div><div class="demo-barre"><i id="demo-barre"></i></div>' +
+      '</div>' +
+      '<div id="demo-message"></div>' +
+      '<div class="stack"><button class="btn btn-secondary" data-act="demo-exemple">Voir l’exemple</button></div>' +
+    '</section>';
+  }
   // Affiché une seule fois, à la création de la seconde identité : comment l’ouvrir, et comment la fermer.
   function viewSecondePrete() {
     const ligne = (libelle, effet, agit) => '<li style="display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line-2);border-radius:12px"><span>' + libelle + '</span><b style="color:' + (agit ? 'var(--accent)' : 'var(--muted)') + '">' + effet + '</b></li>';
     return '<div class="screen">' +
-      '<div><h1>Votre agent double est prêt</h1><p class="lead" style="margin-top:6px">Pour l’ouvrir : appui de 2 secondes sur la carte « Mon identité », puis son code secret. Le même appui ouvre le même écran pour tout le monde : sans agent double, un code quelconque ne fait rien. Rien ne permet donc de deviner qu’il existe.</p></div>' +
-      '<section class="card"><h2>Pour passer de l’un à l’autre</h2><p class="hint">Sur la carte, relie trois des quatre coins du QR code d’un trait continu, en moins de 2 secondes, dans n’importe quel sens. Rien ne s’affiche. Les deux restent ouverts jusqu’au verrouillage de l’appli.</p></section>' +
-      '<section class="card"><h2>Pour le fermer</h2><p class="hint">Le cadenas, ou trois appuis rapides n’importe où : l’appli revient à votre première identité, sans se verrouiller. Un deuxième appui sur le cadenas verrouille tout et renvoie au code de la première.</p></section>' +
+      '<div><h1>Votre agent double est prêt</h1><p class="lead" style="margin-top:6px">Le même appui ouvre le même écran pour tout le monde : sans agent double, un code quelconque ne fait rien. Rien ne permet donc de deviner qu’il existe.</p></div>' +
+      demoHTML() +
       '<section class="card"><h2>Silence</h2><p class="hint">L’agent double ne sonne, ne vibre et ne notifie jamais. Pendant qu’il est affiché, l’appli ne fait aucun son pour la première : ses messages attendent votre retour.</p></section>' +
       '<section class="card"><h2>Ce qu’il permet</h2><p class="hint">Couper tous ses liens, ou l’effacer : un compte à rebours de 5 secondes précède l’effacement, et vous pouvez l’arrêter. Ses contacts et ses messages sont séparés de la première. Il n’a pas de sauvegarde : il ne se retrouve pas sur un autre téléphone.</p></section>' +
       '<section class="card"><h2>Sa page</h2><p class="hint">Elle ressemble à celle de votre première identité. Seules les lignes marquées « agit » font quelque chose ; les autres s’affichent et ne font rien.</p><ul style="margin:10px 0 0;padding:0;display:grid;gap:6px">' +
@@ -3179,9 +3321,9 @@ button.chip{cursor:pointer;font:inherit}
   function viewEssaiTrait() {
     const resultat = S.essaiReussi ? notice('ok', 'Le geste est reconnu. Sur la carte, il fait basculer d’identité.') : (S.essaiEchec ? notice('info', 'Pas encore : il faut relier trois des quatre coins, d’un trait continu, en moins de 2 secondes.') : '');
     return '<div class="screen">' + topbar({ back: 'seconde-prete', title: 'Essayer le geste' }) +
-      '<div><h1>Essayez le geste</h1><p class="lead" style="margin-top:6px">Relie trois des quatre coins du QR code ci-dessous, d’un trait continu, en moins de 2 secondes, dans n’importe quel sens. Rien ne bascule ici.</p></div>' +
-      '<div class="card" style="display:flex;justify-content:center;padding:20px"><div class="id-qr essai-qr" aria-hidden="true" style="width:min(240px,70vw)"><div class="qr-build">' + qrDecorCells() + '</div></div></div>' +
-      resultat +
+      '<div><h1>Essayez le geste</h1><p class="lead" style="margin-top:6px">Relie trois des quatre coins du QR code de la carte, d’un trait continu, en moins de 2 secondes, dans n’importe quel sens. Le trait est vert si le geste est reconnu, rouge sinon. Rien ne bascule ici.</p></div>' +
+      '<div class="id-card"><div class="id-top"><span>PLI SCELLÉ</span><span>IDENTITÉ</span></div><div class="id-body"><div class="id-main"><div class="id-label">Mon pseudo</div><div class="id-name">' + esc(S.me ? S.me.pseudo : '') + '</div></div><div class="id-qr essai-qr" aria-hidden="true"><div class="qr-build">' + qrDecorCells() + '</div></div></div><div class="id-foot">Ni numéro, ni e-mail. Ce pseudo permet seulement de vous écrire.</div></div>' +
+      '<div id="essai-resultat">' + resultat + '</div>' +
       '<div class="dock stack" style="position:static"><button class="btn btn-primary" data-act="go" data-arg="seconde-prete">Revoir l’explication</button></div>' +
     '</div>';
   }
@@ -4375,6 +4517,8 @@ button.chip{cursor:pointer;font:inherit}
     ajouterverifier: actVerifierAjout,
     ouvrirseconde: actOuvrirSeconde,
     essayer: () => { S.essaiReussi = false; S.essaiEchec = false; go('essai-trait'); },
+    demo: (a) => demoAller(Number(a)),
+    'demo-exemple': () => demoExemple(),
     basculer: actBasculer,
     confirmercouperliens: actCouperTousLesLiens,
     enablebio: actEnableBio,
@@ -5032,9 +5176,11 @@ button.chip{cursor:pointer;font:inherit}
       const essai = cible ? cible.closest('.essai-qr') : null;
       if (essai && S.screen === 'essai-trait') {   // essai du geste, après la création : rien ne bascule
         S.essaiEchec = false;
-        trait = { t0: Date.now(), r: essai.getBoundingClientRect(), coins: new Set(), pid: e.pointerId, essai: true };
+        essai.querySelectorAll('.trait-geste').forEach((s) => s.remove());
+        trait = { t0: Date.now(), r: essai.getBoundingClientRect(), coins: new Set(), pid: e.pointerId, essai: true, trace: ouvrirTrait(essai), fin: false, reussi: false };
         const c = coinDuQR(trait.r, e.clientX, e.clientY);
         if (c >= 0) trait.coins.add(c);
+        tracerTrait(trait.trace, e.clientX, e.clientY);
         return;
       }
       const qr = cible ? cible.closest('.id-qr') : null;
@@ -5044,21 +5190,30 @@ button.chip{cursor:pointer;font:inherit}
       if (c >= 0) trait.coins.add(c);
     }, true);
     document.addEventListener('pointermove', (e) => {
-      if (!trait || e.pointerId !== trait.pid) return;
-      if (Date.now() - trait.t0 > 2000) { trait = null; return; }
+      if (!trait || e.pointerId !== trait.pid || trait.fin) return;
+      if (Date.now() - trait.t0 > 2000) { if (trait.essai) trait.fin = true; else trait = null; return; }
+      if (trait.trace) tracerTrait(trait.trace, e.clientX, e.clientY);
       const c = coinDuQR(trait.r, e.clientX, e.clientY);
       if (c >= 0) trait.coins.add(c);
       if (trait.coins.size >= 3) {
-        const essai = trait.essai;
-        trait = null;
-        if (essai) { S.essaiReussi = true; render(); } else { actBasculer(); }
+        if (trait.essai) {
+          trait.fin = true; trait.reussi = true; S.essaiReussi = true;
+          dessinerTrait(trait.trace, VERT_GESTE);
+          montrerResultat(notice('ok', 'Le geste est reconnu. Sur la carte, il fait basculer d’identité.'));
+          return;
+        }
+        trait = null; actBasculer();
       }
     }, true);
     ['pointerup', 'pointercancel'].forEach((ev) => document.addEventListener(ev, (e) => {
       if (!trait || e.pointerId !== trait.pid) return;
-      const essai = trait.essai;
+      const t = trait;
       trait = null;
-      if (essai && !S.essaiReussi) { S.essaiEchec = true; render(); }
+      if (t.essai && !t.reussi) {
+        S.essaiEchec = true;
+        if (t.trace) dessinerTrait(t.trace, ROUGE_GESTE);
+        if (!S.essaiReussi) montrerResultat(notice('info', 'Pas encore : il faut relier trois des quatre coins, d’un trait continu, en moins de 2 secondes.'));
+      }
     }, true));
     // Trois appuis rapides, n’importe où, pendant que la seconde identité est ouverte : elle se ferme, et l’appli revient à la première.
     // Un appui est court et immobile (un glissement ne compte pas). Le clic du troisième appui ne va pas plus loin.

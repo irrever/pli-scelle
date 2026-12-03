@@ -847,13 +847,15 @@ button.chip{cursor:pointer;font:inherit}
     if (m.state === 'gone') return now - (m.goneAt || m.until || 0) > EFFACE_MS;
     return m.dir === 'out' && m.state === 'sent' && now - (m.ts || 0) > DUREE_TRACE_ENVOI;
   }
-  // Une photo reçue, avec ou sans aperçu, n’est jamais « relisible » : elle se termine à son temps écoulé, ou si son image n’est plus en mémoire.
+  // Une photo reçue, avec ou sans aperçu, n’est jamais en lecture multiple : elle se termine à son temps écoulé, ou si son image n’est plus en mémoire.
   const estPhoto = (m) => !!(m && m.kind === 'fichier' && m.dir === 'in' && m.fichier && m.fichier.genre === 'photo');
   function expireOpened() {
     const all = msgsAll(); let ch = false;
     const finPhotos = all.filter((m) => estPhoto(m) && m.state === 'open' && (Date.now() > (m.until || 0) || !photosOuvertes[m.mid]));
     for (const m of finPhotos) { m.state = 'gone'; m.goneAt = Date.now(); m.vu = true; m.until = 0; ch = true; }
-    for (const m of all) if (m.state === 'open' && Date.now() > (m.until || 0) && !estPhoto(m)) { if (m.once === false) m.state = 'new'; else { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); } ch = true; }
+    for (const m of all) if (m.state === 'open' && Date.now() > (m.until || 0) && !estPhoto(m)) { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); ch = true; }
+    // Lecture multiple : le message à relire disparaît à la fin de son temps, même s’il est refermé.
+    for (const m of all) if (m.state === 'new' && m.seen && m.once === false && m.dir === 'in' && m.kind !== 'fichier' && !estPhoto(m) && Date.now() > (m.until || 0)) { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); ch = true; }
     // Photo ou document reçu et jamais téléchargé : il disparaît de la liste au bout de 48 heures (le relais l’efface aussi).
     for (const m of all) if (m.kind === 'fichier' && m.dir === 'in' && m.state === 'new' && Date.now() - (m.ts || 0) > FICHIER_DUREE_MS) { m.state = 'gone'; m.goneAt = Date.now(); m.expire = true; ch = true; }
     const now = Date.now();
@@ -1910,18 +1912,18 @@ button.chip{cursor:pointer;font:inherit}
   function msgVoiceHTML(m) {
     const d = m.dur ? ' · ' + m.dur + ' s' : '';
     const vignette = qrVignette(m.cid + ':' + m.ts);
-    if (m.dir === 'out') return '<div class="tile mine">' + vignette + '<span class="tt"><b>Message vocal envoyé</b><span class="hint">' + (m.once === false ? 'Relisible' : 'Lecture unique') + d + '</span></span></div>';
-    if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + vignette + '<span class="tt">' + (m.seen ? '<b>Message vocal relisible</b><span class="hint">Toucher pour réécouter' + d + '</span>' : '<b>Message vocal reçu</b><span class="hint">Toucher pour écouter' + d + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
+    if (m.dir === 'out') return '<div class="tile mine">' + vignette + '<span class="tt"><b>Message vocal envoyé</b><span class="hint">' + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + d + '</span></span></div>';
+    if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + vignette + '<span class="tt">' + (m.seen ? '<b>Message vocal à réécouter</b><span class="hint">Toucher pour réécouter' + d + '</span>' : '<b>Message vocal reçu</b><span class="hint">Toucher pour écouter' + d + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
     if (m.state === 'open') return '<div class="bubble"><audio controls preload="auto" data-voice="' + esc(m.mid) + '"></audio><div class="bubble-timer">' + (dureeChoisie(m.cid) < 0 ? 'Reste ouvert jusqu’à ce que vous le fermiez, 10 minutes au plus.' : 'Reste ouvert pendant l’écoute, puis se referme ' + libelleDuree(m.cid) + ' après.') + '</div><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div>';
     return '<div class="tile read">' + qrVignette(m.cid + ':' + m.ts, 'faded') + '<span class="tt"><b>Message vocal lu</b><span class="hint">Le contenu a été effacé</span></span></div>';
   }
   function msgHTML(m) {
     if (m.kind === 'voice') return msgVoiceHTML(m);
     if (m.kind === 'fichier') return msgFichierHTML(m);
-    if (m.dir === 'out') return '<div class="tile mine">' + qrVignette(m.cid + ':' + m.ts) + '<span class="tt"><b>' + (m.recu ? 'Message reçu' : 'Message envoyé') + '</b><span class="hint">' + (m.once === false ? 'Relisible' : 'Lecture unique') + '</span></span></div>';
-    if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + qrVignette(m.cid + ':' + m.ts) + '<span class="tt">' + (m.seen ? '<b>Message relisible</b><span class="hint">Toucher pour revoir</span>' : '<b>QR code reçu</b><span class="hint">Toucher pour lire' + (m.once === false ? '' : ' · visible ' + libelleDuree(m.cid) + ', puis effacé') + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
+    if (m.dir === 'out') return '<div class="tile mine">' + qrVignette(m.cid + ':' + m.ts) + '<span class="tt"><b>' + (m.recu ? 'Message reçu' : 'Message envoyé') + '</b><span class="hint">' + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + '</span></span></div>';
+    if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + qrVignette(m.cid + ':' + m.ts) + '<span class="tt">' + (m.seen ? '<b>Message à relire</b><span class="hint">Toucher pour revoir</span>' : '<b>QR code reçu</b><span class="hint">Toucher pour lire' + ' · visible ' + libelleDuree(m.cid) + ', puis effacé' + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
     if (m.state === 'open') {
-      return '<div class="bubble bubble-ouvert" role="button" tabindex="0" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + esc(m.text) + piecesMsgHTML(m) + ('<span class="bubble-timer" data-until="' + esc(m.until) + '"' + (m.once === false ? ' data-relisible="1"' : '') + '>Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s' + (m.once === false ? ', puis reste relisible' : '') + '</span>') + '<span class="bubble-fin">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</span></div>';
+      return '<div class="bubble bubble-ouvert" role="button" tabindex="0" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + esc(m.text) + piecesMsgHTML(m) + ('<span class="bubble-timer" data-until="' + esc(m.until) + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span>') + '<span class="bubble-fin">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</span></div>';
     }
     return '<div class="tile read">' + qrVignette(m.cid + ':' + m.ts, 'faded') + '<span class="tt"><b>Message lu</b><span class="hint">Le contenu a été effacé</span></span></div>';
   }
@@ -2552,7 +2554,7 @@ button.chip{cursor:pointer;font:inherit}
       bouton('', 'showevent', '', I.calendar, 'Événement', '') +
       bouton('', 'showlink', '', I.link, 'Lien', '') +
       bouton(panneau === 'duree' ? 'on' : '', 'plusduree', '', I.clock, 'Durée', libelleDuree(cid)) +
-      bouton('', 'togglemode', '', on ? I.eye : I.eyeoff, 'Mode', on ? 'Lecture unique' : 'Relisible') +
+      bouton('', 'togglemode', '', on ? I.eye : I.eyeoff, 'Mode', on ? 'Lecture unique' : 'Lecture multiple') +
       bouton('', 'go', 'verrouille', I.lock, 'Verrouiller', '') +
       bouton('danger', 'cut', cid, I.unlink, 'Couper le lien', '') +
       '</div>' + (S.plusMsg ? '<p class="hint plus-msg">' + esc(S.plusMsg) + '</p>' : '') + listeDurees + '</div>';
@@ -2576,7 +2578,7 @@ button.chip{cursor:pointer;font:inherit}
     const on = S.once !== false;
     return '<div class="composer">' +
       '<div class="composer-tools">' +
-        '<button id="onceChip" class="chip' + (on ? ' on' : '') + '" type="button" data-act="togglemode">' + (on ? 'Lecture unique' : 'Relisible') + '</button>' +
+        '<button id="onceChip" class="chip' + (on ? ' on' : '') + '" type="button" data-act="togglemode">' + (on ? 'Lecture unique' : 'Lecture multiple') + '</button>' +
       '</div>' +
       (S.plusOpen ? plusFeuilleHTML(cid) : '') +
       '<div id="linkRow" class="link-row"' + (S.linkOpen ? '' : ' hidden') + '><input id="linkIn" class="field" placeholder="Adresse du lien" inputmode="url" autocomplete="off"><button class="btn btn-secondary btn-send" type="button" data-act="addlink">Ajouter</button></div>' +
@@ -2596,7 +2598,7 @@ button.chip{cursor:pointer;font:inherit}
     if (!b) return;
     const on = S.once !== false;
     b.className = 'chip' + (on ? ' on' : '');
-    b.textContent = on ? 'Lecture unique' : 'Relisible';
+    b.textContent = on ? 'Lecture unique' : 'Lecture multiple';
   }
   // Ce que l’aperçu sait montrer dans l’appli : une image, un PDF ou un texte. Les autres documents se téléchargent seulement.
   function typeApercu(nom, type) {
@@ -4475,12 +4477,12 @@ button.chip{cursor:pointer;font:inherit}
     }
     if (faits.length) LS.set('fichiersAEffacer', LS.get('fichiersAEffacer', []).filter((x) => faits.indexOf(x) < 0));
   }
-  // Toucher un message ouvert le referme tout de suite : en lecture unique il est effacé, en relisible il redevient une tuile.
+  // Toucher un message ouvert le referme tout de suite : en lecture unique il est effacé, en lecture multiple il reste à relire jusqu’à sa disparition.
   function actFermerMessage(mid) {
     const all = msgsAll();
     const m = all.find((x) => x.mid === mid);
     if (!m || m.state !== 'open' || estPhoto(m)) return;   // une photo se ferme avec son agrandissement
-    if (m.once === false) { m.state = 'new'; m.until = 0; }
+    if (m.once === false) { m.state = 'new'; }   // lecture multiple : refermé, il reste à relire jusqu’à sa disparition (l’échéance ne change pas)
     else { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); }
     LS.set('msgs', all);
     go('conv', S.arg);
@@ -4488,7 +4490,11 @@ button.chip{cursor:pointer;font:inherit}
   function actReveal(mid) {
     const all = msgsAll();
     const m = all.find((x) => x.mid === mid);
-    if (m && m.state === 'new') { m.state = 'open'; m.seen = true; m.until = Date.now() + dureeLecture(m.cid); LS.set('msgs', all); }
+    if (m && m.state === 'new') {
+      if (!m.seen) m.until = Date.now() + dureeLecture(m.cid);   // premier regard : le temps de lecture commence
+      else if (Date.now() > (m.until || 0)) { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); LS.set('msgs', all); go('conv', S.arg); return; }   // à relire : son temps est écoulé, il a disparu
+      m.state = 'open'; m.seen = true; LS.set('msgs', all);
+    }
     go('conv', S.arg);
   }
   async function actCut(cid) {
@@ -4866,7 +4872,7 @@ button.chip{cursor:pointer;font:inherit}
     if (expireOpened() && S.screen === 'conv') render();
     document.querySelectorAll('[data-until]').forEach((el) => {
       const s = Math.max(0, Math.ceil((Number(el.dataset.until) - Date.now()) / 1000));
-      el.textContent = 'Se referme dans ' + s + ' s' + (el.dataset.relisible ? ', puis reste relisible' : '');
+      el.textContent = 'Se referme dans ' + s + ' s';
     });
   }
   setInterval(tick, 1000);

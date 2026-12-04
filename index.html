@@ -313,19 +313,19 @@ body:has(.conv-screen),body:has(.conv-screen)::before{background:var(--fil)}
 .tile.nuit .nouveau{background:var(--id-ink);color:var(--nuit-bas)}
 .tile.nuit .tt,.tile.nuit .qr-thumb{position:relative}
 .carte-pluie{position:absolute;inset:0;width:100%;height:100%;opacity:.5;pointer-events:none;display:block}
-.fermee{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:82%}
-.fermee .tile{max-width:none}
-.fermee-mention{margin:0 0 0 4px;font-size:13px;line-height:1.35;color:var(--muted)}
-.fermee-mention b{font-weight:600;color:var(--ink-2)}
 .btn-send{width:auto;min-width:96px;min-height:50px;padding:0 16px;border-radius:14px}
 .chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--ink-2);align-self:flex-start}
 .chip.on{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
 #onceChip.on{background:var(--nuit-haut);border-color:transparent;color:var(--id-ink)}
 .bubble-timer{margin-top:6px;font-size:14px;color:var(--muted)}
 .bubble-ouvert{display:block;width:auto;text-align:left;cursor:pointer}
-.bubble-ouvert .bubble-timer{display:block}
 .bubble-fin{display:block;margin-top:6px;font-size:14px;color:var(--muted)}
 .bubble-fermer{width:100%;margin-top:6px;padding:0;border:0;background:none;color:var(--muted);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+/* Message ouvert : la bulle garde le contenu ; le compte à rebours et « Touchez pour refermer » se lisent dessous, hors de la bulle */
+.msg-ouvert{display:flex;flex-direction:column;align-items:flex-start;max-width:82%}
+.msg-ouvert .bubble{max-width:100%}
+.hors-bulle{display:flex;flex-direction:column;gap:2px;margin:6px 0 0 4px;font-size:13px;line-height:1.35;color:var(--muted)}
+.hors-bulle .bubble-timer,.hors-bulle .bubble-fin,.hors-bulle .bubble-fermer{margin:0;font-size:13px;line-height:1.35;color:var(--muted)}
 .grille-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:18px 6px;padding:4px 0}
 .grille-actions .act{width:78px;flex:none}
 .act{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;width:100%;background:none;border:0;color:var(--ink);font-size:15px;line-height:1.25;text-align:center;cursor:pointer}
@@ -2204,17 +2204,13 @@ button.chip{cursor:pointer;font:inherit}
     marqueConversation(c.cid, body.ts || Date.now());
     return true;
   }
-  // Message fermé : la bulle reste à sa place, sans contenu. La mention de fermeture se lit juste en dessous, hors de la bulle.
-  function mentionFermee(icone, titre, detail) {
-    return '<div class="fermee"><div class="tile read">' + icone + '</div><p class="fermee-mention"><b>' + titre + '</b> · ' + detail + '</p></div>';
-  }
   function msgVoiceHTML(m) {
     const d = m.dur ? ' · ' + m.dur + ' s' : '';
     const vignette = qrVignette(m.cid + ':' + m.ts);
     if (m.dir === 'out') return '<div class="tile mine">' + vignette + '<span class="tt"><b>Message vocal envoyé</b><span class="hint">' + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + d + '</span></span></div>';
     if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread nuit') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + (m.seen ? '' : fondCarte(m.mid, true)) + vignette + '<span class="tt">' + (m.seen ? '<b>Message vocal à réécouter</b><span class="hint">Toucher pour réécouter' + d + '</span>' : '<b>Message vocal reçu</b><span class="hint">Toucher pour écouter' + d + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
-    if (m.state === 'open') return '<div class="bubble">' + lecteurHTML(m.mid, m.dur) + '<div class="bubble-timer">' + 'Reste ouvert pendant l’écoute, puis se referme ' + libelleDureeMessage(m) + ' après.' + '</div><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div>';
-    return mentionFermee(qrVignette(m.cid + ':' + m.ts, 'faded'), 'Message vocal lu', 'Le contenu a été effacé');
+    if (m.state === 'open') return '<div class="msg-ouvert"><div class="bubble">' + lecteurHTML(m.mid, m.dur) + '</div><div class="hors-bulle"><div class="bubble-timer">' + 'Reste ouvert pendant l’écoute, puis se referme ' + libelleDureeMessage(m) + ' après.' + '</div><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div></div>';
+    return '<div class="tile read">' + qrVignette(m.cid + ':' + m.ts, 'faded') + '<span class="tt"><b>Message vocal lu</b><span class="hint">Le contenu a été effacé</span></span></div>';
   }
   function msgHTML(m) {
     if (m.kind === 'voice') return msgVoiceHTML(m);
@@ -2222,9 +2218,9 @@ button.chip{cursor:pointer;font:inherit}
     if (m.dir === 'out') return '<div class="tile mine">' + qrVignette(m.cid + ':' + m.ts) + '<span class="tt"><b>' + (m.recu ? 'Message reçu' : 'Message envoyé') + '</b><span class="hint">' + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + '</span></span></div>';
     if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread nuit') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + (m.seen ? '' : fondCarte(m.mid, false)) + qrVignette(m.cid + ':' + m.ts) + '<span class="tt">' + (m.seen ? '<b>Message à relire</b><span class="hint">Toucher pour revoir</span>' : '<b>QR code reçu</b><span class="hint">Toucher pour lire' + ' · visible ' + libelleDureeMessage(m) + ', puis effacé' + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
     if (m.state === 'open') {
-      return '<div class="bubble bubble-ouvert" role="button" tabindex="0" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + esc(m.text) + piecesMsgHTML(m) + ('<span class="bubble-timer" data-until="' + esc(m.until) + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span>') + '<span class="bubble-fin">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</span></div>';
+      return '<div class="msg-ouvert"><div class="bubble bubble-ouvert" role="button" tabindex="0" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + esc(m.text) + piecesMsgHTML(m) + '</div><div class="hors-bulle"><span class="bubble-timer" data-until="' + esc(m.until) + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span><span class="bubble-fin">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</span></div></div>';
     }
-    return mentionFermee(qrVignette(m.cid + ':' + m.ts, 'faded'), 'Message lu', 'Le contenu a été effacé');
+    return '<div class="tile read">' + qrVignette(m.cid + ':' + m.ts, 'faded') + '<span class="tt"><b>Message lu</b><span class="hint">Le contenu a été effacé</span></span></div>';
   }
   function emptyState() {
     return '<div class="list"><div class="empty">' + I.user + '<b>Aucun contact pour l’instant</b><span>Ajoutez une personne, face à face ou à distance.</span></div></div>';
@@ -4536,10 +4532,10 @@ button.chip{cursor:pointer;font:inherit}
     if (m.state === 'new' && f.genre === 'photo') return carteNonLue('voirfichier', m.mid, false, ico + '<span class="tt"><b>' + titreFichier(f.genre, 'recu') + '</b><span class="hint">' + detail + '</span><span class="hint">' + (f.apercu ? 'Aperçu seulement : vous pouvez la voir, pas la télécharger.' : 'Vous pouvez la voir, puis l’enregistrer dans Photos.') + '</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span>');
     if (m.state === 'new' && f.apercu) return carteNonLue('voirfichier', m.mid, false, ico + '<span class="tt"><b>' + titreFichier(f.genre, 'recu') + '</b><span class="hint">' + detail + '</span><span class="hint">Aperçu seulement : vous pouvez la voir, pas la télécharger.</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span>');
     if (m.state === 'new') return carteNonLue('telechargerfichier', m.mid, false, ico + '<span class="tt"><b>' + titreFichier(f.genre, 'recu') + '</b><span class="hint">' + detail + '</span><span class="hint">Téléchargez-le : il est effacé du relais une fois enregistré.</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.telechargement === m.mid ? 'Téléchargement…' : 'Télécharger') + '</span><span class="nouveau">Nouveau</span></span>');
-    if (m.expire) return mentionFermee(icoFane, doc ? 'Document expiré' : 'Photo expirée', 'Non téléchargé dans les 48 heures : il a été effacé');
-    if (m.enregistree) return mentionFermee(icoFane, doc ? 'Document enregistré' : 'Photo enregistrée', (doc ? 'Enregistré' : 'Enregistrée') + ' sur ce téléphone.');
-    if (m.vu) return mentionFermee(icoFane, 'Photo vue', 'Aperçu terminé : elle a été effacée du relais');
-    return mentionFermee(icoFane, titreFichier(f.genre, 'telecharge'), 'Effacé du relais après le téléchargement');
+    if (m.expire) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + (doc ? 'Document expiré' : 'Photo expirée') + '</b><span class="hint">Non téléchargé dans les 48 heures : il a été effacé</span></span></div>';
+    if (m.enregistree) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + (doc ? 'Document enregistré' : 'Photo enregistrée') + '</b><span class="hint">' + (doc ? 'Enregistré' : 'Enregistrée') + ' sur ce téléphone.</span></span></div>';
+    if (m.vu) return '<div class="tile read">' + icoFane + '<span class="tt"><b>Photo vue</b><span class="hint">Aperçu terminé : elle a été effacée du relais</span></span></div>';
+    return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + titreFichier(f.genre, 'telecharge') + '</b><span class="hint">Effacé du relais après le téléchargement</span></span></div>';
   }
   // Téléchargement : les morceaux sont déchiffrés sur ce téléphone, le fichier est enregistré, puis effacé du relais.
   async function actTelechargerFichier(mid) {
@@ -4627,11 +4623,10 @@ button.chip{cursor:pointer;font:inherit}
   function photoBulleHTML(m) {
     const url = photosOuvertes[m.mid];
     if (!url) return '';
-    return '<div class="bubble bubble-ouvert bulle-photo" role="button" tabindex="0" data-act="agrandirphoto" data-arg="' + esc(m.mid) + '">' +
+    return '<div class="msg-ouvert"><div class="bubble bubble-ouvert bulle-photo" role="button" tabindex="0" data-act="agrandirphoto" data-arg="' + esc(m.mid) + '">' +
       '<img class="photo-petite" alt="Photo en aperçu" draggable="false" src="' + esc(url) + '">' +
-      ('<span class="bubble-timer" data-until="' + esc(m.until) + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span>') +
       (m.fichier && m.fichier.apercu ? '' : '<button type="button" class="enregistrer" data-act="enregistrerphoto" data-arg="' + esc(m.mid) + '">Enregistrer dans Photos</button>') +
-    '</div>';
+    '</div><div class="hors-bulle"><span class="bubble-timer" data-until="' + esc(m.until) + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span></div></div>';
   }
   function modifierMessage(mid, fn) {
     const frais = msgsAll(); const x = frais.find((y) => y.mid === mid);

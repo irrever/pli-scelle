@@ -1925,7 +1925,7 @@ button.chip{cursor:pointer;font:inherit}
     return '<div class="pluie" aria-hidden="true"><canvas data-pluie="' + esc(id) + '"></canvas></div>';
   }
   // Fond de la carte d’un message reçu pas encore ouvert : la pluie tombe sous le texte, sans barre de lecture
-  // Un vocal reçu a la vague verte de sa voix ; un texte reçu n’a que la pluie.
+  // Un vocal reçu a la vague verte de sa voix ; un texte reçu a une vague simulée, par phrases, comme un vocal sans enveloppe.
   function fondCarte(mid, vocal) {
     return '<canvas class="carte-pluie" data-pluie="' + (vocal ? 'carte-' : 'texte-') + esc(mid) + '" aria-hidden="true"></canvas>';
   }
@@ -1986,7 +1986,7 @@ button.chip{cursor:pointer;font:inherit}
   }
   // Niveaux à montrer pour une pluie : l’enregistrement en cours, ou l’enveloppe du vocal à la position de lecture
   function niveauxPluie(id) {
-    if (id.startsWith('texte-')) return PLUIE_SILENCE;   // un texte reçu : la pluie seule, jamais de vague
+    if (id.startsWith('texte-')) return niveauxSimules(id.slice(6));   // un texte reçu n’a pas de voix : vague simulée, comme un vocal sans enveloppe
     if (id.startsWith('carte-')) return niveauxCarte(id.slice(6));
     if (id === 'enregistrement') return S.voice && S.voice.pluie ? S.voice.pluie.niveaux : PLUIE_SILENCE;
     const a = audioVocal(id);
@@ -2026,10 +2026,14 @@ button.chip{cursor:pointer;font:inherit}
   function niveauxCarte(mid) {
     const env = enveloppesCarte.get(mid);
     if (env === undefined) return PLUIE_SILENCE;   // enveloppe pas encore lue
-    const k = Math.floor(performance.now() / PLUIE_TICK);
-    if (env) return env.length ? fenetreBoucle(env, k) : PLUIE_SILENCE;
+    if (!env) return niveauxSimules(mid);          // vocal sans enveloppe : vague simulée
+    return env.length ? fenetreBoucle(env, Math.floor(performance.now() / PLUIE_TICK)) : PLUIE_SILENCE;
+  }
+  // Vague simulée, par phrases : celle d’un texte reçu et celle d’un vocal sans enveloppe. Elle ne lit rien.
+  function niveauxSimules(mid) {
     let graine = 0;
     for (const ch of String(mid)) graine = (graine * 31 + ch.charCodeAt(0)) % 1000;
+    const k = Math.floor(performance.now() / PLUIE_TICK);
     return Array.from({ length: NB_NIVEAUX }, (_, j) => niveauCarte(k - (NB_NIVEAUX - 1) + j, graine));
   }
   function niveauCarte(t, graine) {

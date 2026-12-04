@@ -304,6 +304,13 @@ body:has(.conv-screen),body:has(.conv-screen)::before{background:var(--fil)}
 .tile.unread b{color:var(--accent)}
 .tile.read{opacity:.6;box-shadow:none}
 .nouveau{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:700;vertical-align:middle}
+/* Message reçu pas encore ouvert : fond bleu nuit du logo, pluie de caractères et vague verte simulée. Une fois ouvert, la bulle devient blanche */
+.tile.nuit{position:relative;overflow:hidden;background:linear-gradient(180deg,var(--nuit-haut),var(--nuit-bas));border:2px solid var(--nuit-bas);box-shadow:0 2px 12px rgba(16,35,58,.25);color:var(--id-ink)}
+.tile.nuit b{color:var(--id-ink)}
+.tile.nuit .hint{color:rgba(230,237,244,.82)}
+.tile.nuit .nouveau{background:var(--accent-soft);color:var(--accent)}
+.tile.nuit .tt,.tile.nuit .qr-thumb{position:relative}
+.carte-pluie{position:absolute;inset:0;width:100%;height:100%;opacity:.5;pointer-events:none;display:block}
 .btn-send{width:auto;min-width:96px;min-height:50px;padding:0 16px;border-radius:14px}
 .chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--ink-2);align-self:flex-start}
 .chip.on{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
@@ -1912,6 +1919,10 @@ button.chip{cursor:pointer;font:inherit}
   function pluieHTML(id) {
     return '<div class="pluie" aria-hidden="true"><canvas data-pluie="' + esc(id) + '"></canvas></div>';
   }
+  // Fond de la carte d’un message reçu pas encore ouvert : la pluie tombe sous le texte, sans barre de lecture
+  function fondCarte(mid) {
+    return '<canvas class="carte-pluie" data-pluie="carte-' + esc(mid) + '" aria-hidden="true"></canvas>';
+  }
   // Canevas à la taille de la zone, en pixels nets
   function preparerPluie(c, w, h) {
     const dpr = window.devicePixelRatio || 1;
@@ -1969,6 +1980,7 @@ button.chip{cursor:pointer;font:inherit}
   }
   // Niveaux à montrer pour une pluie : l’enregistrement en cours, ou l’enveloppe du vocal à la position de lecture
   function niveauxPluie(id) {
+    if (id.startsWith('carte-')) return niveauxCarte(id.slice(6));
     if (id === 'enregistrement') return S.voice && S.voice.pluie ? S.voice.pluie.niveaux : PLUIE_SILENCE;
     const a = audioVocal(id);
     if (!a) return PLUIE_SILENCE;
@@ -1988,6 +2000,20 @@ button.chip{cursor:pointer;font:inherit}
     if (canevas.length) pluieCadre = requestAnimationFrame(boucleVocal);
   }
   function demarrerPluies() { if (!pluieCadre) pluieCadre = requestAnimationFrame(boucleVocal); }
+  // Message reçu pas encore ouvert : une voix simulée passe dans la pluie, par phrases. Elle ne lit rien et ne montre pas le contenu.
+  // Chaque carte a sa graine, donc sa propre vague.
+  function niveauxCarte(mid) {
+    let graine = 0;
+    for (const ch of String(mid)) graine = (graine * 31 + ch.charCodeAt(0)) % 1000;
+    const k = Math.floor(performance.now() / PLUIE_TICK);
+    return Array.from({ length: NB_NIVEAUX }, (_, j) => niveauCarte(k - (NB_NIVEAUX - 1) + j, graine));
+  }
+  function niveauCarte(t, graine) {
+    const phrase = Math.sin(t * 0.2 + graine) > -0.35 ? 1 : 0.04;   // parle par phrases, se tait entre elles
+    const syllabe = 0.5 + 0.5 * Math.sin(t * 0.71 + graine * 1.7);  // le volume monte et baisse
+    const souffle = 0.6 + 0.4 * Math.sin(t * 0.23 + graine * 0.6);
+    return phrase * syllabe * souffle;
+  }
   // Enregistrement : le micro est mesuré par un analyseur. Les 36 derniers niveaux font la vague visible ; tout le vocal
   // est gardé dans l’enveloppe, un niveau par tranche de 90 ms (même si le minuteur prend du retard).
   function demarrerPluie(stream) {
@@ -2133,7 +2159,7 @@ button.chip{cursor:pointer;font:inherit}
     const d = m.dur ? ' · ' + m.dur + ' s' : '';
     const vignette = qrVignette(m.cid + ':' + m.ts);
     if (m.dir === 'out') return '<div class="tile mine">' + vignette + '<span class="tt"><b>Message vocal envoyé</b><span class="hint">' + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + d + '</span></span></div>';
-    if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + vignette + '<span class="tt">' + (m.seen ? '<b>Message vocal à réécouter</b><span class="hint">Toucher pour réécouter' + d + '</span>' : '<b>Message vocal reçu</b><span class="hint">Toucher pour écouter' + d + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
+    if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread nuit') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + (m.seen ? '' : fondCarte(m.mid)) + vignette + '<span class="tt">' + (m.seen ? '<b>Message vocal à réécouter</b><span class="hint">Toucher pour réécouter' + d + '</span>' : '<b>Message vocal reçu</b><span class="hint">Toucher pour écouter' + d + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
     if (m.state === 'open') return '<div class="bubble">' + lecteurHTML(m.mid, m.dur) + '<div class="bubble-timer">' + 'Reste ouvert pendant l’écoute, puis se referme ' + libelleDuree(m.cid) + ' après.' + '</div><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div>';
     return '<div class="tile read">' + qrVignette(m.cid + ':' + m.ts, 'faded') + '<span class="tt"><b>Message vocal lu</b><span class="hint">Le contenu a été effacé</span></span></div>';
   }
@@ -2141,7 +2167,7 @@ button.chip{cursor:pointer;font:inherit}
     if (m.kind === 'voice') return msgVoiceHTML(m);
     if (m.kind === 'fichier') return msgFichierHTML(m);
     if (m.dir === 'out') return '<div class="tile mine">' + qrVignette(m.cid + ':' + m.ts) + '<span class="tt"><b>' + (m.recu ? 'Message reçu' : 'Message envoyé') + '</b><span class="hint">' + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + '</span></span></div>';
-    if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + qrVignette(m.cid + ':' + m.ts) + '<span class="tt">' + (m.seen ? '<b>Message à relire</b><span class="hint">Toucher pour revoir</span>' : '<b>QR code reçu</b><span class="hint">Toucher pour lire' + ' · visible ' + libelleDuree(m.cid) + ', puis effacé' + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
+    if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread nuit') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + (m.seen ? '' : fondCarte(m.mid)) + qrVignette(m.cid + ':' + m.ts) + '<span class="tt">' + (m.seen ? '<b>Message à relire</b><span class="hint">Toucher pour revoir</span>' : '<b>QR code reçu</b><span class="hint">Toucher pour lire' + ' · visible ' + libelleDuree(m.cid) + ', puis effacé' + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
     if (m.state === 'open') {
       return '<div class="bubble bubble-ouvert" role="button" tabindex="0" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + esc(m.text) + piecesMsgHTML(m) + ('<span class="bubble-timer" data-until="' + esc(m.until) + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span>') + '<span class="bubble-fin">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</span></div>';
     }

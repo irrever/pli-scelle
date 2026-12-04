@@ -350,11 +350,16 @@ body:has(.conv-screen),body:has(.conv-screen)::before{background:var(--fil)}
 .rec-row .act-btn{width:44px;height:44px;min-width:44px;min-height:44px;margin:0}
 .rec-annuler{border:1px solid var(--line);background:var(--surface);color:var(--ink-2)}
 .rec-capsule{align-items:center;gap:10px;height:44px;box-sizing:border-box;padding:0 14px;overflow:hidden}
-/* Capsule de la pluie : fond bleu nuit du logo, chrono clair. La lecture garde la capsule blanche. */
+/* Capsule de la pluie : fond bleu nuit du logo, chrono clair. Elle sert à l’enregistrement, à l’aperçu et à l’écoute. */
 .pluie-capsule{background:linear-gradient(180deg,var(--nuit-haut),var(--nuit-bas));border-color:var(--nuit-bas)}
 .pluie-capsule .mono{color:var(--id-ink)}
 .pluie-capsule .mono.fin-proche{color:var(--rouge-clair)}
-.rec-capsule audio{flex:1;min-width:0;width:100%;height:40px}
+/* Lecteur vocal : bouton lecture ou pause en cercle clair, chrono sur une ligne */
+.lecture{flex:none;width:32px;height:32px;margin:0;padding:0;display:grid;place-items:center;border:1px solid rgba(230,237,244,.6);border-radius:50%;background:transparent;color:var(--id-ink);cursor:pointer}
+.lecture svg{width:14px;height:14px}
+.lecteur .chrono{font-variant-numeric:tabular-nums;white-space:nowrap}
+/* Le lecteur n’affiche pas l’anneau de focus de la saisie après un toucher sur son bouton */
+.lecteur:focus-within{border-color:var(--nuit-bas);box-shadow:none}
 .pending-stack{display:flex;flex-direction:column;gap:8px}
 /* QR code décoratif de la page de création (même principe que la maquette) */
 .qr-card{align-self:center;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 14px 10px;background:var(--surface);border:1px solid var(--line-2);border-radius:18px;box-shadow:var(--shadow)}
@@ -738,6 +743,13 @@ button.chip{cursor:pointer;font:inherit}
     edit: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>')
   };
   const LOGO = '<svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="currentColor" opacity=".14"/><path d="M15.5 24.5l5.7 5.7L32.5 18.9" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  // Lecteur vocal : icônes de lecture, de pause et de réécoute
+  const ICO_LIRE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>';
+  const ICO_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" fill="currentColor"/></svg>';
+  const ICO_REJOUER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4"/></svg>';
+  // Pluie du vocal : compteurs de l’unique boucle d’image (voir boucleVocal)
+  let pluieCadre = 0, pluieDernier = 0;
 
   // ---------- utilitaires ----------
   const $ = (s) => document.querySelector(s);
@@ -1802,7 +1814,14 @@ button.chip{cursor:pointer;font:inherit}
   function hydrateVoices() {
     document.querySelectorAll('audio[data-voice]').forEach(async (el) => {
       if (el.getAttribute('src')) return;
-      try { const b = await vget('audio', el.dataset.voice); if (b) el.src = URL.createObjectURL(b); } catch (e) { /* audio indisponible sur ce téléphone */ }
+      try {
+        const r = await vget('audio', el.dataset.voice);
+        const b = r instanceof Blob ? r : (r && r.blob);
+        if (!b) return;
+        el.src = URL.createObjectURL(b);
+        // La vague vient de l’enveloppe rangée avec le vocal (en pour-cent) ; sans enveloppe, la pluie reste grise
+        if (r && !(r instanceof Blob) && Array.isArray(r.en)) el._en = r.en.map((x) => x / 100);
+      } catch (e) { /* audio indisponible sur ce téléphone */ }
     });
   }
   function pickMime() {
@@ -1821,19 +1840,20 @@ button.chip{cursor:pointer;font:inherit}
     let rec;
     try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 16000 } : { audioBitsPerSecond: 16000 }); }
     catch (e) { stream.getTracks().forEach((t) => t.stop()); return flashNow({ t: 'Enregistrement impossible sur ce téléphone.' }); }
-    const v = { phase: 'rec', rec: rec, stream: stream, chunks: [], start: Date.now(), timer: null, cid: S.arg, direct: !!direct, arreterPluie: null };
+    const v = { phase: 'rec', rec: rec, stream: stream, chunks: [], start: Date.now(), timer: null, cid: S.arg, direct: !!direct, pluie: null };
     rec.ondataavailable = (e) => { if (e.data && e.data.size) v.chunks.push(e.data); };
     rec.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
       clearInterval(v.timer);
-      if (v.arreterPluie) v.arreterPluie();
+      if (v.pluie) v.pluie.arreter();
       const blob = new Blob(v.chunks, { type: rec.mimeType || mime || 'audio/webm' });
-      S.voice = { phase: 'ready', blob: blob, url: URL.createObjectURL(blob), dur: Math.max(1, Math.round((Date.now() - v.start) / 1000)), cid: v.cid };
+      // L’enveloppe du volume (un niveau par tranche de 90 ms) part avec le vocal : Léo verra la même vague
+      S.voice = { phase: 'ready', blob: blob, url: URL.createObjectURL(blob), dur: Math.max(1, Math.round((Date.now() - v.start) / 1000)), cid: v.cid, en: v.pluie ? v.pluie.enveloppe.slice() : [] };
       if (v.direct) return actSendVoice(v.cid);   // micro du champ : le vocal part dès l’arrêt
       if (S.screen === 'conv') render();
     };
     S.voice = v;
-    v.arreterPluie = demarrerPluie(stream);
+    v.pluie = demarrerPluie(stream);
     rec.start(1000);
     v.timer = setInterval(() => {
       // Compte à rebours : le temps qui reste avant la limite d’une minute
@@ -1861,22 +1881,115 @@ button.chip{cursor:pointer;font:inherit}
     if (v.phase === 'rec') {
       v.rec.onstop = null;
       clearInterval(v.timer);
-      if (v.arreterPluie) v.arreterPluie();
+      if (v.pluie) v.pluie.arreter();
       if (v.rec.state !== 'inactive') v.rec.stop();
       v.stream.getTracks().forEach((t) => t.stop());
     }
     if (v.url) URL.revokeObjectURL(v.url);
     S.voice = null;
   }
-  // Pluie pendant l’enregistrement : des caractères verts tombent sur le fond bleu nuit du logo, deux fois plus vite
-  // quand la voix monte. Elle lit le contexte audio déjà ouvert pour le son (un second contexte gênerait iOS).
-  // Le micro n’est pas relié à la sortie : il ne se réentend pas.
-  const PLUIE_PAS = 7, PLUIE_LIGNES = 4, PLUIE_VITESSE = 2;   // colonnes espacées de 7 px, quatre lignes, vitesse double
+  // Pluie du vocal : une seule boucle d’image dessine toutes les pluies affichées (enregistrement, aperçu, écoute).
+  // Les lettres sont grises au repos ; dans la vague, où passe la voix, elles deviennent vertes.
+  // Le volume est relevé toutes les 90 ms et garde tout l’enregistrement. Il lit le contexte audio déjà ouvert pour le son
+  // (un second contexte gênerait iOS). Le micro n’est pas relié à la sortie : il ne se réentend pas.
+  const PLUIE_PAS = 7, PLUIE_LIGNES = 4, PLUIE_VITESSE = 3;   // colonnes espacées de 7 px, quatre lignes, vitesse ×3
   const PLUIE_CARS = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ@#$%&=+*';
   const PLUIE_VERT = [74, 222, 128];   // #4ADE80, le vert du visuel validé
-  function pluieHTML() {
-    return '<div id="pluie" class="pluie" aria-hidden="true"><canvas></canvas></div>';
+  const PLUIE_TICK = 90;               // un niveau toutes les 90 ms
+  const PLUIE_SILENCE = new Array(NB_NIVEAUX).fill(0);
+  const couleurVerte = (a) => 'rgba(' + PLUIE_VERT.join(',') + ',' + a.toFixed(2) + ')';
+  const couleurGrise = (a) => 'rgba(230,237,244,' + a.toFixed(2) + ')';
+  function reprendreGoutte(g) {
+    g.y = -Math.random() * 2; g.v = 1.2 + Math.random() * 2.2;
+    g.s = Array.from({ length: 12 }, () => PLUIE_CARS[Math.floor(Math.random() * PLUIE_CARS.length)]);
   }
+  // Les 36 niveaux visibles jusqu’à l’index i (zéro avant le début)
+  function fenetreNiveaux(niveaux, i) {
+    const sortie = new Array(NB_NIVEAUX);
+    for (let k = 0; k < NB_NIVEAUX; k++) { const j = i - (NB_NIVEAUX - 1) + k; sortie[k] = j >= 0 && j < niveaux.length ? niveaux[j] : 0; }
+    return sortie;
+  }
+  function pluieHTML(id) {
+    return '<div class="pluie" aria-hidden="true"><canvas data-pluie="' + esc(id) + '"></canvas></div>';
+  }
+  // Canevas à la taille de la zone, en pixels nets
+  function preparerPluie(c, w, h) {
+    const dpr = window.devicePixelRatio || 1;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    const dessin = c.getContext('2d');
+    dessin.setTransform(dpr, 0, 0, dpr, 0, 0);
+    dessin.font = '600 10px Menlo, Consolas, ui-monospace, monospace';
+    dessin.textAlign = 'center'; dessin.textBaseline = 'middle';
+    const ncol = Math.floor(w / PLUIE_PAS);
+    const gouttes = Array.from({ length: ncol }, () => { const g = {}; reprendreGoutte(g); g.y = Math.random() * PLUIE_LIGNES; return g; });
+    return { dessin: dessin, w: w, h: h, ncol: ncol, gouttes: gouttes };
+  }
+  // Vague : chaque colonne reçoit le niveau le plus fort de sa tranche. Dans la vague, les lettres sont vertes ; hors de la vague, grises
+  function dessinerPluie(c, niveaux, dt) {
+    const w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;
+    if (!c._zone || c._zone.w !== w || c._zone.h !== h) c._zone = preparerPluie(c, w, h);
+    const { dessin, ncol, gouttes } = c._zone;
+    if (!ncol) return;
+    dessin.clearRect(0, 0, w, h);
+    const hauteurLigne = h / PLUIE_LIGNES, milieu = h / 2;
+    const moyenne = niveaux.slice(-6).reduce((s, x) => s + x, 0) / 6;
+    const vitesse = (0.35 + 1.65 * moyenne) * PLUIE_VITESSE;
+    const xs = [], demi = [];
+    for (let col = 0; col < ncol; col++) {
+      const a = Math.floor(col * NB_NIVEAUX / ncol), b = Math.max(a + 1, Math.floor((col + 1) * NB_NIVEAUX / ncol));
+      xs.push(col * PLUIE_PAS + PLUIE_PAS / 2);
+      demi.push(Math.max(...niveaux.slice(a, b)) * milieu);
+    }
+    const trace = (pts) => pts.forEach(([x, y], i) => (i ? dessin.lineTo(x, y) : dessin.moveTo(x, y)));
+    const haut = xs.map((x, i) => [x, milieu - demi[i]]), bas = xs.map((x, i) => [x, milieu + demi[i]]);
+    // Corps de la vague : un aplat vert léger bordé de deux traits, qui s’efface en silence
+    dessin.globalAlpha = Math.min(1, Math.max(...demi) / milieu);
+    dessin.beginPath(); trace(haut.concat(bas.slice().reverse())); dessin.closePath();
+    dessin.fillStyle = couleurVerte(0.16); dessin.fill();
+    dessin.lineWidth = 1; dessin.strokeStyle = couleurVerte(0.5);
+    dessin.beginPath(); trace(haut); dessin.stroke();
+    dessin.beginPath(); trace(bas); dessin.stroke();
+    dessin.globalAlpha = 1;
+    // Lettres qui tombent : une goutte par colonne, qui repart du haut une fois sortie
+    for (let col = 0; col < ncol; col++) {
+      const g = gouttes[col], x = xs[col];
+      g.y += g.v * vitesse * dt;
+      if (g.y - 4 > PLUIE_LIGNES) reprendreGoutte(g);
+      const tete = Math.floor(g.y);
+      for (let k = 0; k < 4; k++) {
+        const r = tete - k;
+        if (r < 0 || r >= PLUIE_LIGNES) continue;
+        const yc = r * hauteurLigne + hauteurLigne / 2;
+        const dans = Math.abs(yc - milieu) <= demi[col];
+        dessin.fillStyle = dans ? couleurVerte(k === 0 ? 1 : 0.75 * (1 - k / 4)) : couleurGrise(k === 0 ? 0.55 : 0.5 * (1 - k / 4));
+        dessin.fillText(g.s[(r + col) % g.s.length], x, yc);
+      }
+    }
+  }
+  // Niveaux à montrer pour une pluie : l’enregistrement en cours, ou l’enveloppe du vocal à la position de lecture
+  function niveauxPluie(id) {
+    if (id === 'enregistrement') return S.voice && S.voice.pluie ? S.voice.pluie.niveaux : PLUIE_SILENCE;
+    const a = audioVocal(id);
+    if (!a) return PLUIE_SILENCE;
+    const enveloppe = id === 'apercu' ? (S.voice && S.voice.en) : a._en;
+    // La vague suit la lecture : en pause, à la fin, ou avant le chargement, elle ne montre rien
+    const i = !a.paused && !a.ended ? Math.floor(a.currentTime * 1000 / PLUIE_TICK) : -1;
+    return enveloppe && i >= 0 ? fenetreNiveaux(enveloppe, i) : PLUIE_SILENCE;
+  }
+  // Une seule boucle d’image pour toutes les pluies affichées ; elle s’arrête quand il n’y en a plus
+  function boucleVocal(t) {
+    pluieCadre = 0;
+    const dt = Math.min(0.05, Math.max(0, (t - pluieDernier) / 1000));
+    pluieDernier = t;
+    const canevas = document.querySelectorAll('canvas[data-pluie]');
+    canevas.forEach((c) => dessinerPluie(c, niveauxPluie(c.dataset.pluie), dt));
+    document.querySelectorAll('[data-lecteur]').forEach((el) => majLecteur(el));
+    if (canevas.length) pluieCadre = requestAnimationFrame(boucleVocal);
+  }
+  function demarrerPluies() { if (!pluieCadre) pluieCadre = requestAnimationFrame(boucleVocal); }
+  // Enregistrement : le micro est mesuré par un analyseur. Les 36 derniers niveaux font la vague visible ; tout le vocal
+  // est gardé dans l’enveloppe, un niveau par tranche de 90 ms (même si le minuteur prend du retard).
   function demarrerPluie(stream) {
     const ctx = sonContexte();
     if (!ctx || !ctx.createMediaStreamSource || !ctx.createAnalyser) return null;
@@ -1889,72 +2002,71 @@ button.chip{cursor:pointer;font:inherit}
     } catch (e) { return null; }
     const donnees = new Uint8Array(an.fftSize);
     const niveaux = new Array(NB_NIVEAUX).fill(0);
-    const caractere = () => PLUIE_CARS[Math.floor(Math.random() * PLUIE_CARS.length)];
-    const reprendre = (g) => { g.y = -Math.random() * 2; g.v = 1.2 + Math.random() * 2.2; g.s = Array.from({ length: 12 }, caractere); };
-    const couleur = (a) => 'rgba(' + PLUIE_VERT.join(',') + ',' + a.toFixed(2) + ')';
-    // Le volume est relevé toutes les 90 ms ; la pluie, elle, se dessine à chaque image
+    const enveloppe = [];
+    const debut = Date.now();
+    const plafond = Math.ceil(VOICE_MAX_MS / PLUIE_TICK) + 1;
     const minuterie = setInterval(() => {
       an.getByteTimeDomainData(donnees);
       let somme = 0;
       for (let i = 0; i < donnees.length; i++) { const x = (donnees[i] - 128) / 128; somme += x * x; }
-      niveaux.shift();
-      niveaux.push(Math.min(1, Math.sqrt(somme / donnees.length) * 9));
-    }, 90);
-    // Canevas à la taille de la zone, en pixels nets ; refait si l’écran de conversation a été redessiné
-    let zone = null;
-    function preparer(c) {
-      const w = c.clientWidth, h = c.clientHeight;
-      if (!w || !h) return null;
-      const dpr = window.devicePixelRatio || 1;
-      c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
-      const dessin = c.getContext('2d');
-      dessin.setTransform(dpr, 0, 0, dpr, 0, 0);
-      dessin.font = '600 10px Menlo, Consolas, ui-monospace, monospace';
-      dessin.textAlign = 'center'; dessin.textBaseline = 'middle';
-      const ncol = Math.floor(w / PLUIE_PAS);
-      const gouttes = Array.from({ length: ncol }, () => { const g = {}; reprendre(g); g.y = Math.random() * PLUIE_LIGNES; return g; });
-      return { c: c, dessin: dessin, w: w, h: h, ncol: ncol, gouttes: gouttes };
+      const niveau = Math.min(1, Math.sqrt(somme / donnees.length) * 9);
+      niveaux.shift(); niveaux.push(niveau);
+      const tranches = Math.min(plafond, Math.floor((Date.now() - debut) / PLUIE_TICK) + 1);
+      while (enveloppe.length < tranches) enveloppe.push(niveau);
+    }, PLUIE_TICK);
+    return {
+      niveaux: niveaux,
+      enveloppe: enveloppe,
+      arreter() { clearInterval(minuterie); try { src.disconnect(); an.disconnect(); } catch (e) { /* déjà coupé */ } }
+    };
+  }
+  function chronoTexte(s) { return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function audioVocal(id) { return Array.from(document.querySelectorAll('audio[data-voice]')).find((a) => a.dataset.voice === id) || null; }
+  // Le même lecteur pour l’aperçu avant envoi et pour l’écoute : capsule bleu nuit, lecture ou pause, chrono, pluie.
+  // Le son est dans un élément audio caché ; le chrono suit sa position, la pluie suit son volume.
+  function lecteurHTML(id, dur, src) {
+    const total = Number(dur) || 0;
+    return '<div class="capsule rec-capsule pluie-capsule lecteur" data-lecteur="' + esc(id) + '" data-dur="' + total + '">' +
+      '<button class="lecture" type="button" data-act="voicelire" data-arg="' + esc(id) + '" aria-label="Lire le vocal">' + ICO_LIRE + '</button>' +
+      '<span class="mono chrono">' + chronoTexte(total) + '</span>' + pluieHTML(id) +
+      '<audio data-voice="' + esc(id) + '" preload="auto" hidden' + (src ? ' src="' + esc(src) + '"' : '') + '></audio>' +
+      '</div>';
+  }
+  // Icône, chrono et voyant de fin, relus à chaque image : la capsule n’est pas redessinée pendant l’écoute
+  function majLecteur(el) {
+    const a = audioVocal(el.dataset.lecteur);
+    if (!a) return;
+    const dur = Number(el.dataset.dur) || (isFinite(a.duration) ? Math.round(a.duration) : 0);
+    const reste = Math.max(0, Math.ceil(dur - (a.currentTime || 0)));
+    const chrono = el.querySelector('.chrono');
+    if (chrono) {
+      const txt = chronoTexte(reste);
+      if (chrono.textContent !== txt) chrono.textContent = txt;
+      chrono.classList.toggle('fin-proche', reste <= 10);
     }
-    function dessiner(z, dt) {
-      const { dessin, w, h, ncol, gouttes } = z;
-      dessin.clearRect(0, 0, w, h);
-      const hauteurLigne = h / PLUIE_LIGNES;
-      const moyenne = niveaux.slice(-6).reduce((s, x) => s + x, 0) / 6;
-      const vitesse = (0.35 + 1.65 * moyenne) * PLUIE_VITESSE;
-      for (let c = 0; c < ncol; c++) {
-        const g = gouttes[c], lvl = niveaux[Math.floor(c * NB_NIVEAUX / ncol)], x = c * PLUIE_PAS + PLUIE_PAS / 2;
-        g.y += g.v * vitesse * dt;
-        if (g.y - 4 > PLUIE_LIGNES) reprendre(g);
-        const tete = Math.floor(g.y);
-        dessin.globalAlpha = 0.25 + 0.75 * lvl;
-        for (let k = 0; k < 4; k++) {
-          const r = tete - k;
-          if (r < 0 || r >= PLUIE_LIGNES) continue;
-          dessin.fillStyle = k === 0 ? couleur(1) : couleur(0.55 * (1 - k / 4));
-          dessin.fillText(g.s[(r + c) % g.s.length], x, r * hauteurLigne + hauteurLigne / 2);
-        }
-      }
-      dessin.globalAlpha = 1;
+    const bouton = el.querySelector('.lecture');
+    const etat = a.ended ? 'fini' : (a.paused ? 'arrete' : 'joue');
+    if (bouton && bouton.dataset.etat !== etat) {
+      bouton.dataset.etat = etat;
+      bouton.innerHTML = etat === 'joue' ? ICO_PAUSE : (etat === 'fini' ? ICO_REJOUER : ICO_LIRE);
+      bouton.setAttribute('aria-label', etat === 'joue' ? 'Pause' : (etat === 'fini' ? 'Réécouter le vocal' : 'Lire le vocal'));
     }
-    let cadre = 0, arrete = false, dernier = performance.now();
-    function tracer(t) {
-      if (arrete) return;
-      const dt = Math.min(0.05, (t - dernier) / 1000);
-      dernier = t;
-      const c = document.querySelector('#pluie canvas');
-      if (c && (!zone || zone.c !== c)) zone = preparer(c);
-      if (zone) dessiner(zone, dt);
-      cadre = requestAnimationFrame(tracer);
-    }
-    cadre = requestAnimationFrame(tracer);
-    return () => { arrete = true; cancelAnimationFrame(cadre); clearInterval(minuterie); try { src.disconnect(); an.disconnect(); } catch (e) { /* déjà coupé */ } };
+  }
+  // Lecture ou pause : le toucher démarre le son, comme le lecteur natif. Au bout, le bouton propose de réécouter
+  function actVoixLire(id) {
+    const a = audioVocal(id);
+    if (!a) return;
+    if (!a.paused) { a.pause(); return; }
+    if (a.ended) a.currentTime = 0;
+    const lecture = a.play();
+    if (lecture && lecture.catch) lecture.catch(() => flashNow({ t: 'Lecture impossible sur ce téléphone.' }));
   }
   function voiceBarHTML(cid) {
     const v = S.voice;
     // Style « capsule » : la barre reprend la ligne de saisie (corbeille, pilule, envoi).
     const annuler = '<button class="act-btn rec-annuler" type="button" data-act="voicecancel" aria-label="Annuler le vocal">' + I.trash + '</button>';
-    if (v.phase === 'rec') return '<div class="composer-row rec-row">' + annuler + '<div class="capsule rec-capsule pluie-capsule"><span class="voice-dot"></span><span id="voicetimer" class="mono">1:00</span>' + pluieHTML() + '</div><button class="act-btn act-send" type="button" data-act="voicestop" aria-label="Envoyer le vocal">' + I.send + '</button></div>';
-    if (v.phase === 'ready') return '<div class="composer-row rec-row">' + annuler + '<div class="capsule rec-capsule"><audio controls src="' + esc(v.url) + '"></audio></div><button class="act-btn act-send" type="button" data-act="voicesend" data-arg="' + esc(cid) + '" aria-label="Envoyer le vocal">' + I.send + '</button></div>';
+    if (v.phase === 'rec') return '<div class="composer-row rec-row">' + annuler + '<div class="capsule rec-capsule pluie-capsule"><span class="voice-dot"></span><span id="voicetimer" class="mono">1:00</span>' + pluieHTML('enregistrement') + '</div><button class="act-btn act-send" type="button" data-act="voicestop" aria-label="Envoyer le vocal">' + I.send + '</button></div>';
+    if (v.phase === 'ready') return '<div class="composer-row rec-row">' + annuler + lecteurHTML('apercu', v.dur, v.url) + '<button class="act-btn act-send" type="button" data-act="voicesend" data-arg="' + esc(cid) + '" aria-label="Envoyer le vocal">' + I.send + '</button></div>';
     return '<div class="composer-row rec-row"><div class="capsule rec-capsule"><span id="voiceprog" class="hint">Envoi du vocal en cours…</span></div></div>';
   }
   async function actSendVoice(cid) {
@@ -1967,7 +2079,8 @@ button.chip{cursor:pointer;font:inherit}
     try {
       const bytes = await blobBytes(v.blob);
       const key = await sharedKey(c.raw);
-      const body = await encryptFor(key, { mime: v.blob.type, once: S.once !== false, ts: Date.now(), dur: v.dur, a: b64u(bytes) });
+      // L’enveloppe du volume voyage dans le même message chiffré : Léo voit la même vague (entiers de 0 à 100, un par 90 ms)
+      const body = await encryptFor(key, { mime: v.blob.type, once: S.once !== false, ts: Date.now(), dur: v.dur, en: (v.en || []).map((x) => Math.round(x * 100)), a: b64u(bytes) });
       const n = Math.ceil(body.ct.length / VOICE_PART);
       const vid = rid(12);
       // Quatre morceaux à la fois : un vocal enregistré sur iPhone peut compter une soixantaine de morceaux.
@@ -2006,7 +2119,9 @@ button.chip{cursor:pointer;font:inherit}
     if (!complet) { await vput('parts', m.vid, rec); return false; }
     const key = await sharedKey(m.from);
     const body = await decryptFrom(key, rec.iv, rec.pieces.join(''));
-    await vput('audio', m.vid, new Blob([unb64u(body.a)], { type: body.mime || 'audio/webm' }));
+    // Le vocal et son enveloppe sont rangés ensemble ; un vocal reçu avant cette version n’en a pas, sa pluie reste grise
+    const en = Array.isArray(body.en) ? body.en.map((x) => Math.max(0, Math.min(100, Number(x) || 0))) : null;
+    await vput('audio', m.vid, { blob: new Blob([unb64u(body.a)], { type: body.mime || 'audio/webm' }), en: en });
     await vdel('parts', m.vid);
     const all = msgsAll();
     all.push({ mid: m.vid, cid: c.cid, dir: 'in', kind: 'voice', dur: body.dur || 0, state: 'new', ts: body.ts || Date.now(), once: body.once !== false });
@@ -2019,7 +2134,7 @@ button.chip{cursor:pointer;font:inherit}
     const vignette = qrVignette(m.cid + ':' + m.ts);
     if (m.dir === 'out') return '<div class="tile mine">' + vignette + '<span class="tt"><b>Message vocal envoyé</b><span class="hint">' + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + d + '</span></span></div>';
     if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + vignette + '<span class="tt">' + (m.seen ? '<b>Message vocal à réécouter</b><span class="hint">Toucher pour réécouter' + d + '</span>' : '<b>Message vocal reçu</b><span class="hint">Toucher pour écouter' + d + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
-    if (m.state === 'open') return '<div class="bubble"><audio controls preload="auto" data-voice="' + esc(m.mid) + '"></audio><div class="bubble-timer">' + 'Reste ouvert pendant l’écoute, puis se referme ' + libelleDuree(m.cid) + ' après.' + '</div><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div>';
+    if (m.state === 'open') return '<div class="bubble">' + lecteurHTML(m.mid, m.dur) + '<div class="bubble-timer">' + 'Reste ouvert pendant l’écoute, puis se referme ' + libelleDuree(m.cid) + ' après.' + '</div><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div>';
     return '<div class="tile read">' + qrVignette(m.cid + ':' + m.ts, 'faded') + '<span class="tt"><b>Message vocal lu</b><span class="hint">Le contenu a été effacé</span></span></div>';
   }
   function msgHTML(m) {
@@ -3154,6 +3269,7 @@ button.chip{cursor:pointer;font:inherit}
     if (same && coque !== null && app.__coque === coque && app.querySelector('.thread')) {
       app.querySelector('.thread').innerHTML = fil.slice('<div class="thread">'.length, -'</div>'.length);
       hydrateVoices();
+      demarrerPluies();
       autoGrow();
       syncComposerAct();
       if (pres) window.scrollTo(0, document.documentElement.scrollHeight); else window.scrollTo(0, defile);
@@ -3167,6 +3283,7 @@ button.chip{cursor:pointer;font:inherit}
     if (messageVolet) voletRendu();   // la cloche de la barre, redessinée avec l’écran, affiche le nouveau compte
     app.classList.toggle('meme-ecran', same);   // même écran redessiné : il ne rejoue pas son apparition
     hydrateVoices();
+    demarrerPluies();
     Object.keys(keep).forEach((id) => { const el = document.getElementById(id); if (el) el.value = keep[id]; });
     majJauges();
     appliquerRecherche();
@@ -4874,6 +4991,7 @@ button.chip{cursor:pointer;font:inherit}
     voicestop: () => stopVoice(),
     voicecancel: () => { cancelVoice(); render(); },
     voicesend: (cid) => actSendVoice(cid),
+    voicelire: (id) => actVoixLire(id),
     showlink: () => { S.linkOpen = !S.linkOpen; S.eventOpen = false; S.plusOpen = false; render(); const r = $('#linkRow'); if (r) { r.hidden = !S.linkOpen; if (S.linkOpen) $('#linkIn').focus(); } },
     showevent: () => { S.eventOpen = !S.eventOpen; S.linkOpen = false; S.plusOpen = false; S.plusMsg = ''; render(); const t = $('#evTitre'); if (S.eventOpen && t) t.focus(); },
     fermerevent: () => { S.eventOpen = false; const champ = $('#evTitre'); if (champ) champ.value = ''; render(); },

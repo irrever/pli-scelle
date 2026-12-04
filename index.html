@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
-:root{--bg:#FFFFFF;--fil:#DFE7EE;--surface:#FFFFFF;--surface-2:#F5F7FA;--ink:#10233A;--ink-2:#33475C;--muted:#5B6B7D;--line:#D3DAE2;--line-2:#E3E8EE;--accent:#0B6B5C;--on-accent:#FFFFFF;--accent-soft:#DDEFEA;--warn:#8A5200;--warn-soft:#FBEFD9;--danger:#B3261E;--danger-soft:#F9E3E1;--id-bg:#10233A;--id-ink:#E6EDF4;--id-muted:#9FB0C3;--id-accent:#9FD8C9;--shadow:0 1px 2px rgba(16,35,58,.06),0 6px 18px rgba(16,35,58,.06);color-scheme:light}
+:root{--bg:#FFFFFF;--fil:#DFE7EE;--surface:#FFFFFF;--surface-2:#F5F7FA;--ink:#10233A;--ink-2:#33475C;--muted:#5B6B7D;--line:#D3DAE2;--line-2:#E3E8EE;--accent:#0B6B5C;--on-accent:#FFFFFF;--accent-soft:#DDEFEA;--warn:#8A5200;--warn-soft:#FBEFD9;--danger:#B3261E;--danger-soft:#F9E3E1;--id-bg:#10233A;--id-ink:#E6EDF4;--id-muted:#9FB0C3;--id-accent:#9FD8C9;--nuit-haut:#142F4E;--nuit-bas:#0B1A2C;--rouge-clair:#FF6B6B;--shadow:0 1px 2px rgba(16,35,58,.06),0 6px 18px rgba(16,35,58,.06);color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 "IBM Plex Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
@@ -343,6 +343,18 @@ body:has(.conv-screen),body:has(.conv-screen)::before{background:var(--fil)}
 .voice-actions{display:flex;gap:8px}
 .voice-actions .btn{flex:1;min-height:48px}
 @keyframes voicepulse{50%{opacity:.25}}
+.pluie{flex:1;min-width:0;height:40px;display:flex;align-items:center}
+.pluie canvas{flex:1;min-width:0;width:100%;height:40px;display:block}
+/* Style « capsule » de la barre vocale : même ligne que la saisie, boutons ronds de 44 px */
+.rec-row{align-items:center}
+.rec-row .act-btn{width:44px;height:44px;min-width:44px;min-height:44px;margin:0}
+.rec-annuler{border:1px solid var(--line);background:var(--surface);color:var(--ink-2)}
+.rec-capsule{align-items:center;gap:10px;height:44px;box-sizing:border-box;padding:0 14px;overflow:hidden}
+/* Capsule de la pluie : fond bleu nuit du logo, chrono clair. La lecture garde la capsule blanche. */
+.pluie-capsule{background:linear-gradient(180deg,var(--nuit-haut),var(--nuit-bas));border-color:var(--nuit-bas)}
+.pluie-capsule .mono{color:var(--id-ink)}
+.pluie-capsule .mono.fin-proche{color:var(--rouge-clair)}
+.rec-capsule audio{flex:1;min-width:0;width:100%;height:40px}
 .pending-stack{display:flex;flex-direction:column;gap:8px}
 /* QR code décoratif de la page de création (même principe que la maquette) */
 .qr-card{align-self:center;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 14px 10px;background:var(--surface);border:1px solid var(--line-2);border-radius:18px;box-shadow:var(--shadow)}
@@ -1746,6 +1758,7 @@ button.chip{cursor:pointer;font:inherit}
     return url;
   }
   // ---------- messages vocaux : enregistrés ici, chiffrés, envoyés en morceaux, écoutés dans la conversation ----------
+  const NB_NIVEAUX = 36;   // niveaux du micro gardés pendant l’enregistrement, un toutes les 90 ms
   const VOICE_MAX_MS = 60000, VOICE_PART = 28000;   // une minute au plus ; morceaux de 28 000 caractères (le relais accepte 30 000 par message, en-tête compris)
   let vdbP = null;
   // Base des messages vocaux : une par identité (« pli-voix » pour la première, « pli-voix-b » pour la seconde).
@@ -1798,6 +1811,7 @@ button.chip{cursor:pointer;font:inherit}
   }
   async function startVoice(direct) {
     if (S.voice) return;
+    touchSon();   // le son partagé s’active dans le geste du toucher : la pluie du micro en a besoin
     if (!window.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return flashNow({ t: 'Le message vocal n’est pas disponible sur ce téléphone.' });
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
@@ -1807,22 +1821,28 @@ button.chip{cursor:pointer;font:inherit}
     let rec;
     try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 16000 } : { audioBitsPerSecond: 16000 }); }
     catch (e) { stream.getTracks().forEach((t) => t.stop()); return flashNow({ t: 'Enregistrement impossible sur ce téléphone.' }); }
-    const v = { phase: 'rec', rec: rec, stream: stream, chunks: [], start: Date.now(), timer: null, cid: S.arg, direct: !!direct };
+    const v = { phase: 'rec', rec: rec, stream: stream, chunks: [], start: Date.now(), timer: null, cid: S.arg, direct: !!direct, arreterPluie: null };
     rec.ondataavailable = (e) => { if (e.data && e.data.size) v.chunks.push(e.data); };
     rec.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
       clearInterval(v.timer);
+      if (v.arreterPluie) v.arreterPluie();
       const blob = new Blob(v.chunks, { type: rec.mimeType || mime || 'audio/webm' });
       S.voice = { phase: 'ready', blob: blob, url: URL.createObjectURL(blob), dur: Math.max(1, Math.round((Date.now() - v.start) / 1000)), cid: v.cid };
       if (v.direct) return actSendVoice(v.cid);   // micro du champ : le vocal part dès l’arrêt
       if (S.screen === 'conv') render();
     };
     S.voice = v;
+    v.arreterPluie = demarrerPluie(stream);
     rec.start(1000);
     v.timer = setInterval(() => {
-      const s = Math.floor((Date.now() - v.start) / 1000);
+      // Compte à rebours : le temps qui reste avant la limite d’une minute
+      const reste = Math.max(0, Math.ceil((VOICE_MAX_MS - (Date.now() - v.start)) / 1000));
       const el = $('#voicetimer');
-      if (el) el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+      if (el) {
+        el.textContent = Math.floor(reste / 60) + ':' + String(reste % 60).padStart(2, '0');
+        el.classList.toggle('fin-proche', reste <= 10);   // les dix dernières secondes passent en rouge
+      }
       // Limite atteinte : le vocal reste en attente (« Envoyer le vocal »). Il ne part jamais seul.
       if (Date.now() - v.start >= VOICE_MAX_MS) { v.direct = false; stopVoice(); }
     }, 500);
@@ -1841,17 +1861,101 @@ button.chip{cursor:pointer;font:inherit}
     if (v.phase === 'rec') {
       v.rec.onstop = null;
       clearInterval(v.timer);
+      if (v.arreterPluie) v.arreterPluie();
       if (v.rec.state !== 'inactive') v.rec.stop();
       v.stream.getTracks().forEach((t) => t.stop());
     }
     if (v.url) URL.revokeObjectURL(v.url);
     S.voice = null;
   }
+  // Pluie pendant l’enregistrement : des caractères verts tombent sur le fond bleu nuit du logo, deux fois plus vite
+  // quand la voix monte. Elle lit le contexte audio déjà ouvert pour le son (un second contexte gênerait iOS).
+  // Le micro n’est pas relié à la sortie : il ne se réentend pas.
+  const PLUIE_PAS = 7, PLUIE_LIGNES = 4, PLUIE_VITESSE = 2;   // colonnes espacées de 7 px, quatre lignes, vitesse double
+  const PLUIE_CARS = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ@#$%&=+*';
+  const PLUIE_VERT = [74, 222, 128];   // #4ADE80, le vert du visuel validé
+  function pluieHTML() {
+    return '<div id="pluie" class="pluie" aria-hidden="true"><canvas></canvas></div>';
+  }
+  function demarrerPluie(stream) {
+    const ctx = sonContexte();
+    if (!ctx || !ctx.createMediaStreamSource || !ctx.createAnalyser) return null;
+    let src, an;
+    try {
+      src = ctx.createMediaStreamSource(stream);
+      an = ctx.createAnalyser();
+      an.fftSize = 512;
+      src.connect(an);
+    } catch (e) { return null; }
+    const donnees = new Uint8Array(an.fftSize);
+    const niveaux = new Array(NB_NIVEAUX).fill(0);
+    const caractere = () => PLUIE_CARS[Math.floor(Math.random() * PLUIE_CARS.length)];
+    const reprendre = (g) => { g.y = -Math.random() * 2; g.v = 1.2 + Math.random() * 2.2; g.s = Array.from({ length: 12 }, caractere); };
+    const couleur = (a) => 'rgba(' + PLUIE_VERT.join(',') + ',' + a.toFixed(2) + ')';
+    // Le volume est relevé toutes les 90 ms ; la pluie, elle, se dessine à chaque image
+    const minuterie = setInterval(() => {
+      an.getByteTimeDomainData(donnees);
+      let somme = 0;
+      for (let i = 0; i < donnees.length; i++) { const x = (donnees[i] - 128) / 128; somme += x * x; }
+      niveaux.shift();
+      niveaux.push(Math.min(1, Math.sqrt(somme / donnees.length) * 9));
+    }, 90);
+    // Canevas à la taille de la zone, en pixels nets ; refait si l’écran de conversation a été redessiné
+    let zone = null;
+    function preparer(c) {
+      const w = c.clientWidth, h = c.clientHeight;
+      if (!w || !h) return null;
+      const dpr = window.devicePixelRatio || 1;
+      c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+      const dessin = c.getContext('2d');
+      dessin.setTransform(dpr, 0, 0, dpr, 0, 0);
+      dessin.font = '600 10px Menlo, Consolas, ui-monospace, monospace';
+      dessin.textAlign = 'center'; dessin.textBaseline = 'middle';
+      const ncol = Math.floor(w / PLUIE_PAS);
+      const gouttes = Array.from({ length: ncol }, () => { const g = {}; reprendre(g); g.y = Math.random() * PLUIE_LIGNES; return g; });
+      return { c: c, dessin: dessin, w: w, h: h, ncol: ncol, gouttes: gouttes };
+    }
+    function dessiner(z, dt) {
+      const { dessin, w, h, ncol, gouttes } = z;
+      dessin.clearRect(0, 0, w, h);
+      const hauteurLigne = h / PLUIE_LIGNES;
+      const moyenne = niveaux.slice(-6).reduce((s, x) => s + x, 0) / 6;
+      const vitesse = (0.35 + 1.65 * moyenne) * PLUIE_VITESSE;
+      for (let c = 0; c < ncol; c++) {
+        const g = gouttes[c], lvl = niveaux[Math.floor(c * NB_NIVEAUX / ncol)], x = c * PLUIE_PAS + PLUIE_PAS / 2;
+        g.y += g.v * vitesse * dt;
+        if (g.y - 4 > PLUIE_LIGNES) reprendre(g);
+        const tete = Math.floor(g.y);
+        dessin.globalAlpha = 0.25 + 0.75 * lvl;
+        for (let k = 0; k < 4; k++) {
+          const r = tete - k;
+          if (r < 0 || r >= PLUIE_LIGNES) continue;
+          dessin.fillStyle = k === 0 ? couleur(1) : couleur(0.55 * (1 - k / 4));
+          dessin.fillText(g.s[(r + c) % g.s.length], x, r * hauteurLigne + hauteurLigne / 2);
+        }
+      }
+      dessin.globalAlpha = 1;
+    }
+    let cadre = 0, arrete = false, dernier = performance.now();
+    function tracer(t) {
+      if (arrete) return;
+      const dt = Math.min(0.05, (t - dernier) / 1000);
+      dernier = t;
+      const c = document.querySelector('#pluie canvas');
+      if (c && (!zone || zone.c !== c)) zone = preparer(c);
+      if (zone) dessiner(zone, dt);
+      cadre = requestAnimationFrame(tracer);
+    }
+    cadre = requestAnimationFrame(tracer);
+    return () => { arrete = true; cancelAnimationFrame(cadre); clearInterval(minuterie); try { src.disconnect(); an.disconnect(); } catch (e) { /* déjà coupé */ } };
+  }
   function voiceBarHTML(cid) {
     const v = S.voice;
-    if (v.phase === 'rec') return '<div class="voice-bar voice-rec"><div class="voice-line"><span class="voice-dot"></span><span id="voicetimer" class="mono">0:00</span></div><div class="voice-actions"><button class="btn btn-ghost" type="button" data-act="voicecancel">Annuler</button><button class="btn btn-primary" type="button" data-act="voicestop">Envoyer</button></div></div>';
-    if (v.phase === 'ready') return '<div class="voice-bar"><audio controls src="' + esc(v.url) + '"></audio><div class="row-between" style="width:100%"><button class="btn btn-ghost" type="button" data-act="voicecancel">Annuler</button><button class="btn btn-primary" type="button" data-act="voicesend" data-arg="' + esc(cid) + '">Envoyer le vocal</button></div></div>';
-    return '<div class="voice-bar"><span id="voiceprog" class="hint">Envoi du vocal en cours…</span></div>';
+    // Style « capsule » : la barre reprend la ligne de saisie (corbeille, pilule, envoi).
+    const annuler = '<button class="act-btn rec-annuler" type="button" data-act="voicecancel" aria-label="Annuler le vocal">' + I.trash + '</button>';
+    if (v.phase === 'rec') return '<div class="composer-row rec-row">' + annuler + '<div class="capsule rec-capsule pluie-capsule"><span class="voice-dot"></span><span id="voicetimer" class="mono">1:00</span>' + pluieHTML() + '</div><button class="act-btn act-send" type="button" data-act="voicestop" aria-label="Envoyer le vocal">' + I.send + '</button></div>';
+    if (v.phase === 'ready') return '<div class="composer-row rec-row">' + annuler + '<div class="capsule rec-capsule"><audio controls src="' + esc(v.url) + '"></audio></div><button class="act-btn act-send" type="button" data-act="voicesend" data-arg="' + esc(cid) + '" aria-label="Envoyer le vocal">' + I.send + '</button></div>';
+    return '<div class="composer-row rec-row"><div class="capsule rec-capsule"><span id="voiceprog" class="hint">Envoi du vocal en cours…</span></div></div>';
   }
   async function actSendVoice(cid) {
     const v = S.voice;

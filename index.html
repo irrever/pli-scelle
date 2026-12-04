@@ -543,6 +543,8 @@ button.chip{cursor:pointer;font:inherit}
   function lectureReglee(c) { const v = c && typeof c.lecture === 'number' ? c.lecture : 60; return v < 0 ? 600 : v; }
   // La durée d’ouverture est choisie par l’expéditeur, pour chaque message. Un message sans durée (envoyé avant cette version) garde le réglage de l’ancien contact.
   function dureeValide(v) { return DUREES_LECTURE.some(([d]) => d === v) ? v : null; }
+  // Durée des messages que j’envoie à cette personne : mon choix dans ses réglages ; à défaut, l’ancien réglage du contact, puis 1 minute
+  function dureeEnvoiPour(c) { return dureeValide(Number(c && c.dureeEnvoi)) || dureeValide(lectureReglee(c)) || 60; }
   function dureeDeMessage(m) { return (m.duree || lectureReglee(contacts().find((x) => x.cid === m.cid))) * 1000; }
   function libelleSecondes(v) { return v < 60 ? v + ' s' : (v / 60) + ' min'; }
   function libelleDureeMessage(m) { return libelleSecondes(m.duree || lectureReglee(contacts().find((x) => x.cid === m.cid))); }
@@ -2136,7 +2138,7 @@ button.chip{cursor:pointer;font:inherit}
       const bytes = await blobBytes(v.blob);
       const key = await sharedKey(c.raw);
       // L’enveloppe du volume voyage dans le même message chiffré : Léo voit la même vague (entiers de 0 à 100, un par 90 ms)
-      const body = await encryptFor(key, { mime: v.blob.type, once: S.once !== false, duree: S.duree, ts: Date.now(), dur: v.dur, en: (v.en || []).map((x) => Math.round(x * 100)), a: b64u(bytes) });
+      const body = await encryptFor(key, { mime: v.blob.type, once: S.once !== false, duree: dureeEnvoiPour(c), ts: Date.now(), dur: v.dur, en: (v.en || []).map((x) => Math.round(x * 100)), a: b64u(bytes) });
       const n = Math.ceil(body.ct.length / VOICE_PART);
       const vid = rid(12);
       // Quatre morceaux à la fois : un vocal enregistré sur iPhone peut compter une soixantaine de morceaux.
@@ -2819,17 +2821,17 @@ button.chip{cursor:pointer;font:inherit}
     if (!c) return '';
     const on = S.once !== false;
     const panneau = S.plusPanneau;
-    const v = S.duree;
+    const v = dureeEnvoiPour(c);
     const bouton = (classe, action, arg, icone, libelle, sous) => '<button class="act' + (classe ? ' ' + classe : '') + '" type="button" data-act="' + action + '" data-arg="' + esc(arg) + '"><span class="rond">' + icone + '</span><span>' + libelle + (sous ? '<small>' + sous + '</small>' : '') + '</span></button>';
     const fichier = (id, icone, libelle, accept, capture) => '<label class="act"><span class="rond">' + icone + '</span><span>' + libelle + '</span><input id="' + id + '" class="sr-only" type="file"' + (accept ? ' accept="' + accept + '"' : '') + (capture ? ' capture="' + capture + '"' : '') + '></label>';
-    const listeDurees = panneau === 'duree' ? '<section class="list">' + DUREES_LECTURE.map(([d, t]) => '<button class="rowlink' + (v === d ? ' on' : '') + '" type="button" data-act="setduree" data-arg="' + d + '"><span>' + t + '</span>' + (v === d ? '<span class="state" style="color:var(--accent)">' + I.check + '</span>' : '') + '</button>').join('') + '</section>' : '';
+    const listeDurees = panneau === 'duree' ? '<section class="list">' + DUREES_LECTURE.map(([d, t]) => '<button class="rowlink' + (v === d ? ' on' : '') + '" type="button" data-act="setduree" data-arg="' + esc(cid) + '|' + d + '"><span>' + t + '</span>' + (v === d ? '<span class="state" style="color:var(--accent)">' + I.check + '</span>' : '') + '</button>').join('') + '</section>' : '';
     return '<div class="plus-sheet"><div class="grille-actions">' +
       fichier('pickPhoto', I.image, 'Photo', 'image/*', '') +
       fichier('pickCamera', I.camera, 'Caméra', 'image/*,video/*', 'environment') +
       fichier('pickDoc', I.file, 'Document', '', '') +
       bouton('', 'showevent', '', I.calendar, 'Événement', '') +
       bouton('', 'showlink', '', I.link, 'Lien', '') +
-      bouton(panneau === 'duree' ? 'on' : '', 'plusduree', '', I.clock, 'Durée', libelleSecondes(S.duree)) +
+      bouton(panneau === 'duree' ? 'on' : '', 'plusduree', '', I.clock, 'Durée', libelleSecondes(dureeEnvoiPour(c))) +
       bouton('', 'togglemode', '', on ? I.eye : I.eyeoff, 'Mode', on ? 'Lecture unique' : 'Lecture multiple') +
       bouton('', 'go', 'verrouille', I.lock, 'Verrouiller', '') +
       bouton('danger', 'cut', cid, I.unlink, 'Couper le lien', '') +
@@ -3015,6 +3017,10 @@ button.chip{cursor:pointer;font:inherit}
     return '<div class="screen">' + topbar({ backAct: 'conv', backArg: c.cid, title: 'Réglages' }) +
       '<section class="card form"><label class="label" for="cname">Nom dans vos contacts</label><input id="cname" class="field" placeholder="Nom obligatoire" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" value="' + esc(c.name || '') + '">' + formStatus() + '<p class="hint">Ce nom n’apparaît que sur votre téléphone. L’autre personne garde le sien.</p><button class="btn btn-primary" data-act="renommercontact" data-arg="' + esc(c.cid) + '">Enregistrer le nom</button></section>' +
       '<div class="card code-card"><span class="code-label">Code de ce contact</span><div class="code">' + esc(c.label) + '</div></div>' +
+      '<section class="stack"><div class="section-title">Durée de lecture</div><p class="hint">Choisie par vous pour les messages que vous envoyez à cette personne. Une fois ouvert, un message reste visible ce temps, puis il est effacé. Elle peut le fermer plus tôt.</p>' +
+      '<section class="list">' +
+        DUREES_LECTURE.map(([v, t]) => { const choisi = dureeEnvoiPour(c) === v; return '<button class="rowlink' + (choisi ? ' on' : '') + '" type="button" data-act="setduree" data-arg="' + esc(c.cid) + '|' + v + '"><span>' + t + '</span>' + (choisi ? '<span class="state" style="color:var(--accent)">' + I.check + '</span>' : '') + '</button>'; }).join('') +
+      '</section></section>' +
       '<section class="list"><button class="rowlink" data-act="go" data-arg="verrouille"><span>Verrouiller l’application</span>' + I.chev + '</button>' +
       '<button class="rowlink danger" data-act="cut" data-arg="' + esc(c.cid) + '"><span>Couper le lien</span>' + I.chev + '</button></section>' +
       '<p class="hint">Couper le lien efface la conversation des deux côtés. Pour reprendre contact, il faut une nouvelle connexion.</p>' +
@@ -4389,7 +4395,7 @@ button.chip{cursor:pointer;font:inherit}
         const nom = p.file.name.slice(0, 120);
         const type = (p.file.type || '').slice(0, 100);
         const midFichier = rid(10);   // identifiant de l’envoi : le destinataire le renvoie dans son accusé de réception
-        const meta = await encryptFor(key, { id: envoi.id, nom: nom, type: type, taille: p.file.size, total: envoi.total, genre: p.kind, apercu: (p.kind === 'photo' || (p.kind === 'document' && typeApercu(p.file.name, p.file.type))) && p.apercu === true, duree: S.duree, ts: envoi.debut, mid: midFichier });
+        const meta = await encryptFor(key, { id: envoi.id, nom: nom, type: type, taille: p.file.size, total: envoi.total, genre: p.kind, apercu: (p.kind === 'photo' || (p.kind === 'document' && typeApercu(p.file.name, p.file.type))) && p.apercu === true, duree: dureeEnvoiPour(c), ts: envoi.debut, mid: midFichier });
         await S.db.collection('box').add({ to: await mailboxOf(c.raw), from: S.me.raw, kind: 'fichier', ts: Date.now(), iv: meta.iv, ct: meta.ct });
         const all = msgsAll();
         all.push({ mid: midFichier, cid: cid, dir: 'out', kind: 'fichier', fichier: { nom: nom, type: type, taille: p.file.size, genre: p.kind, apercu: (p.kind === 'photo' || (p.kind === 'document' && typeApercu(p.file.name, p.file.type))) && p.apercu === true }, state: 'sent', ts: Date.now(), once: false });
@@ -4400,7 +4406,7 @@ button.chip{cursor:pointer;font:inherit}
       }
       if (text || liens.length || evenements.length) {
         const midTexte = rid(10);   // identifiant de l’envoi : le destinataire le renvoie dans son accusé de réception
-        const body = await encryptFor(key, { t: text, ts: Date.now(), once: S.once !== false, duree: S.duree, liens: liens, evenements: evenements, mid: midTexte });
+        const body = await encryptFor(key, { t: text, ts: Date.now(), once: S.once !== false, duree: dureeEnvoiPour(c), liens: liens, evenements: evenements, mid: midTexte });
         await S.db.collection('box').add({ to: await mailboxOf(c.raw), from: S.me.raw, kind: 'msg', ts: Date.now(), iv: body.iv, ct: body.ct });
         const all = msgsAll();
         all.push({ mid: midTexte, cid: cid, dir: 'out', state: 'sent', ts: Date.now(), once: S.once !== false });
@@ -5016,7 +5022,7 @@ button.chip{cursor:pointer;font:inherit}
     enregistrerphoto: (mid) => actEnregistrerPhoto(mid),
     togglefichier: (arg) => { const a = (S.attach || [])[Number(arg)]; if (a) a.apercu = !a.apercu; renderAttach(); },
     fermermsg: (mid) => actFermerMessage(mid),
-    setduree: (v) => { S.duree = dureeValide(Number(v)) || 60; LS.set('dureeEnvoi', S.duree); S.plusOpen = false; S.plusPanneau = null; S.plusMsg = ''; render(); },
+    setduree: (arg) => { const [cid, v] = String(arg).split('|'); const cs = contacts(); const c = cs.find((x) => x.cid === cid); if (c) { c.dureeEnvoi = dureeValide(Number(v)) || 60; LS.set('contacts', cs); } S.plusOpen = false; S.plusPanneau = null; S.plusMsg = ''; render(); },
     cut: (cid) => { S.plusOpen = false; S.plusPanneau = null; S.plusMsg = ''; go('couper', cid); },
     cutyes: (cid) => actCut(cid),
     effacerdemarre: () => actEffacerDemarre(),
@@ -5559,7 +5565,6 @@ button.chip{cursor:pointer;font:inherit}
   async function init() {
     if (ACHATS_APPLE) { demandeApple({ action: 'produits' }); demandeApple({ action: 'solde' }); }
     S.me = LS.get('me', null);
-    S.duree = dureeValide(Number(LS.get('dureeEnvoi', 60))) || 60;   // durée d’ouverture de vos messages : vous la choisissez, elle reste sur cet appareil
     S.once = LS.get('lectureUnique', true) !== false;   // mode choisi par l’expéditeur, gardé sur cet appareil
     // Le prénom d’une invitation s’enregistre à mesure qu’on le tape : il reste sur ce téléphone, il n’est jamais envoyé.
     document.addEventListener('input', (e) => { if (e.target && e.target.id === 'invlabel' && S.screen === 'inviter' && S.arg) renommerInvitation(S.arg, e.target.value.trim().slice(0, 24)); });

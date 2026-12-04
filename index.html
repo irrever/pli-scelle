@@ -539,11 +539,13 @@ button.chip{cursor:pointer;font:inherit}
   const INVITE_LIFE = 24 * 3600 * 1000;
   // Un message ouvert reste lisible ce temps, puis il disparaît (à relire ou non). Par défaut : une minute, réglable dans les réglages de chaque conversation.
   const DUREES_LECTURE = [[20, '20 secondes'], [60, '1 minute (par défaut)'], [180, '3 minutes'], [600, '10 minutes']];
-  // Réglage de lecture d’un contact. L’ancien « Jusqu’à fermeture » (valeur -1) vaut 10 minutes : il ne faisait plus de différence.
+  // Réglage de lecture de l’ancien contact : il ne sert plus qu’aux messages sans durée (versions précédentes). L’ancien « Jusqu’à fermeture » (valeur -1) vaut 10 minutes.
   function lectureReglee(c) { const v = c && typeof c.lecture === 'number' ? c.lecture : 60; return v < 0 ? 600 : v; }
-  function dureeChoisie(cid) { return lectureReglee(contacts().find((x) => x.cid === cid)); }
-  function dureeLecture(cid) { return dureeChoisie(cid) * 1000; }
-  function libelleDuree(cid) { const v = dureeChoisie(cid); return v < 60 ? v + ' s' : (v / 60) + ' min'; }
+  // La durée d’ouverture est choisie par l’expéditeur, pour chaque message. Un message sans durée (envoyé avant cette version) garde le réglage de l’ancien contact.
+  function dureeValide(v) { return DUREES_LECTURE.some(([d]) => d === v) ? v : null; }
+  function dureeDeMessage(m) { return (m.duree || lectureReglee(contacts().find((x) => x.cid === m.cid))) * 1000; }
+  function libelleSecondes(v) { return v < 60 ? v + ' s' : (v / 60) + ' min'; }
+  function libelleDureeMessage(m) { return libelleSecondes(m.duree || lectureReglee(contacts().find((x) => x.cid === m.cid))); }
   // Photos et documents : 15 Mo et 25 Mo au plus. Envoyés par morceaux chiffrés de 96 Ko ; effacés au téléchargement, ou 48 heures après l’envoi.
   const FICHIER_PHOTO_MAX = 15 * 1024 * 1024, FICHIER_DOC_MAX = 25 * 1024 * 1024, FICHIER_MORCEAU = 96 * 1024, FICHIER_DUREE_MS = 48 * 60 * 60 * 1000;
   const DUREE_TRACE_MS = 10 * 60 * 1000;   // une trace reste 10 minutes, de chaque côté : « Message lu » à la réception, « Envoyé » puis « Reçu » à l’envoi
@@ -1385,7 +1387,7 @@ button.chip{cursor:pointer;font:inherit}
     const key = await sharedKey(c.raw);
     const body = await decryptFrom(key, m.iv, m.ct);
     const all = msgsAll();
-    all.push({ mid: docId, cid: c.cid, dir: 'in', text: String(body.t || ''), liens: nettoyerLiens(body.liens), evenements: nettoyerEvenements(body.evenements), state: 'new', ts: body.ts || Date.now(), once: body.once !== false });
+    all.push({ mid: docId, cid: c.cid, dir: 'in', text: String(body.t || ''), liens: nettoyerLiens(body.liens), evenements: nettoyerEvenements(body.evenements), state: 'new', ts: body.ts || Date.now(), once: body.once !== false, duree: dureeValide(Number(body.duree)) });
     LS.set('msgs', all);
     marqueConversation(c.cid, body.ts || Date.now());
     if (body.mid) envoyerRecu(c, body.mid);
@@ -1815,10 +1817,11 @@ button.chip{cursor:pointer;font:inherit}
   function keepVoiceOpen(mid) {
     const all = msgsAll();
     const m = all.find((x) => x.mid === mid);
-    if (m && m.state === 'open') { m.until = Date.now() + dureeLecture(m.cid); LS.set('msgs', all); }
+    if (m && m.state === 'open') { m.until = Date.now() + dureeDeMessage(m); LS.set('msgs', all); }
   }
   function voicePlaying() { return Array.from(document.querySelectorAll('audio[data-voice]')).some((a) => !a.paused && !a.ended); }
   function hydrateVoices() {
+    document.querySelectorAll('canvas[data-pluie^="carte-"]').forEach((c) => chargerEnveloppeCarte(c.dataset.pluie.slice(6)));
     document.querySelectorAll('audio[data-voice]').forEach(async (el) => {
       if (el.getAttribute('src')) return;
       try {
@@ -1920,8 +1923,9 @@ button.chip{cursor:pointer;font:inherit}
     return '<div class="pluie" aria-hidden="true"><canvas data-pluie="' + esc(id) + '"></canvas></div>';
   }
   // Fond de la carte d’un message reçu pas encore ouvert : la pluie tombe sous le texte, sans barre de lecture
-  function fondCarte(mid) {
-    return '<canvas class="carte-pluie" data-pluie="carte-' + esc(mid) + '" aria-hidden="true"></canvas>';
+  // Un vocal reçu a la vague verte de sa voix ; un texte reçu n’a que la pluie.
+  function fondCarte(mid, vocal) {
+    return '<canvas class="carte-pluie" data-pluie="' + (vocal ? 'carte-' : 'texte-') + esc(mid) + '" aria-hidden="true"></canvas>';
   }
   // Canevas à la taille de la zone, en pixels nets
   function preparerPluie(c, w, h) {
@@ -1980,6 +1984,7 @@ button.chip{cursor:pointer;font:inherit}
   }
   // Niveaux à montrer pour une pluie : l’enregistrement en cours, ou l’enveloppe du vocal à la position de lecture
   function niveauxPluie(id) {
+    if (id.startsWith('texte-')) return PLUIE_SILENCE;   // un texte reçu : la pluie seule, jamais de vague
     if (id.startsWith('carte-')) return niveauxCarte(id.slice(6));
     if (id === 'enregistrement') return S.voice && S.voice.pluie ? S.voice.pluie.niveaux : PLUIE_SILENCE;
     const a = audioVocal(id);
@@ -2000,12 +2005,29 @@ button.chip{cursor:pointer;font:inherit}
     if (canevas.length) pluieCadre = requestAnimationFrame(boucleVocal);
   }
   function demarrerPluies() { if (!pluieCadre) pluieCadre = requestAnimationFrame(boucleVocal); }
-  // Message reçu pas encore ouvert : une voix simulée passe dans la pluie, par phrases. Elle ne lit rien et ne montre pas le contenu.
-  // Chaque carte a sa graine, donc sa propre vague.
+  // Vocal reçu pas encore ouvert : la vague suit l’enveloppe de la voix, celle du micro à l’enregistrement, en boucle.
+  // Un vocal sans enveloppe (version précédente) garde une vague simulée, par phrases ; elle ne lit rien.
+  const enveloppesCarte = new Map();   // mid -> niveaux de 0 à 1 ; null sans enveloppe ; absent tant qu’elle n’est pas lue
+  function chargerEnveloppeCarte(mid) {
+    if (enveloppesCarte.has(mid)) return;
+    enveloppesCarte.set(mid, undefined);
+    vget('audio', mid).then((r) => {
+      enveloppesCarte.set(mid, r && !(r instanceof Blob) && Array.isArray(r.en) ? r.en.map((x) => x / 100) : null);
+    }).catch(() => enveloppesCarte.set(mid, null));
+  }
+  // Les niveaux visibles à l’instant k, dans une enveloppe qui reprend au début à la fin
+  function fenetreBoucle(niveaux, k) {
+    const n = niveaux.length, sortie = new Array(NB_NIVEAUX);
+    for (let j = 0; j < NB_NIVEAUX; j++) sortie[j] = niveaux[((k - (NB_NIVEAUX - 1) + j) % n + n) % n];
+    return sortie;
+  }
   function niveauxCarte(mid) {
+    const env = enveloppesCarte.get(mid);
+    if (env === undefined) return PLUIE_SILENCE;   // enveloppe pas encore lue
+    const k = Math.floor(performance.now() / PLUIE_TICK);
+    if (env) return env.length ? fenetreBoucle(env, k) : PLUIE_SILENCE;
     let graine = 0;
     for (const ch of String(mid)) graine = (graine * 31 + ch.charCodeAt(0)) % 1000;
-    const k = Math.floor(performance.now() / PLUIE_TICK);
     return Array.from({ length: NB_NIVEAUX }, (_, j) => niveauCarte(k - (NB_NIVEAUX - 1) + j, graine));
   }
   function niveauCarte(t, graine) {
@@ -2019,19 +2041,27 @@ button.chip{cursor:pointer;font:inherit}
   function demarrerPluie(stream) {
     const ctx = sonContexte();
     if (!ctx || !ctx.createMediaStreamSource || !ctx.createAnalyser) return null;
-    let src, an;
+    let src, an, muet;
     try {
       src = ctx.createMediaStreamSource(stream);
       an = ctx.createAnalyser();
       an.fftSize = 512;
-      src.connect(an);
+      // Le micro ne va pas à la sortie : l’analyseur passe par un gain nul, qui ne laisse rien entendre.
+      // Safari ne fait calculer un analyseur que s’il mène à la sortie ; sans cela, la vague reste plate.
+      muet = ctx.createGain(); muet.gain.value = 0;
+      src.connect(an); an.connect(muet); muet.connect(ctx.destination);
     } catch (e) { return null; }
+    // Sur iPhone, le contexte audio peut être suspendu quand le micro se prend : on le relance, au plus une fois par seconde
+    let derniereRelance = 0;
+    const relancer = () => { if (ctx.state !== 'running' && Date.now() - derniereRelance > 1000) { derniereRelance = Date.now(); ctx.resume().catch(() => {}); } };
+    relancer();
     const donnees = new Uint8Array(an.fftSize);
     const niveaux = new Array(NB_NIVEAUX).fill(0);
     const enveloppe = [];
     const debut = Date.now();
     const plafond = Math.ceil(VOICE_MAX_MS / PLUIE_TICK) + 1;
     const minuterie = setInterval(() => {
+      relancer();
       an.getByteTimeDomainData(donnees);
       let somme = 0;
       for (let i = 0; i < donnees.length; i++) { const x = (donnees[i] - 128) / 128; somme += x * x; }
@@ -2043,7 +2073,7 @@ button.chip{cursor:pointer;font:inherit}
     return {
       niveaux: niveaux,
       enveloppe: enveloppe,
-      arreter() { clearInterval(minuterie); try { src.disconnect(); an.disconnect(); } catch (e) { /* déjà coupé */ } }
+      arreter() { clearInterval(minuterie); try { src.disconnect(); an.disconnect(); muet.disconnect(); } catch (e) { /* déjà coupé */ } }
     };
   }
   function chronoTexte(s) { return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
@@ -2106,7 +2136,7 @@ button.chip{cursor:pointer;font:inherit}
       const bytes = await blobBytes(v.blob);
       const key = await sharedKey(c.raw);
       // L’enveloppe du volume voyage dans le même message chiffré : Léo voit la même vague (entiers de 0 à 100, un par 90 ms)
-      const body = await encryptFor(key, { mime: v.blob.type, once: S.once !== false, ts: Date.now(), dur: v.dur, en: (v.en || []).map((x) => Math.round(x * 100)), a: b64u(bytes) });
+      const body = await encryptFor(key, { mime: v.blob.type, once: S.once !== false, duree: S.duree, ts: Date.now(), dur: v.dur, en: (v.en || []).map((x) => Math.round(x * 100)), a: b64u(bytes) });
       const n = Math.ceil(body.ct.length / VOICE_PART);
       const vid = rid(12);
       // Quatre morceaux à la fois : un vocal enregistré sur iPhone peut compter une soixantaine de morceaux.
@@ -2150,7 +2180,7 @@ button.chip{cursor:pointer;font:inherit}
     await vput('audio', m.vid, { blob: new Blob([unb64u(body.a)], { type: body.mime || 'audio/webm' }), en: en });
     await vdel('parts', m.vid);
     const all = msgsAll();
-    all.push({ mid: m.vid, cid: c.cid, dir: 'in', kind: 'voice', dur: body.dur || 0, state: 'new', ts: body.ts || Date.now(), once: body.once !== false });
+    all.push({ mid: m.vid, cid: c.cid, dir: 'in', kind: 'voice', dur: body.dur || 0, state: 'new', ts: body.ts || Date.now(), once: body.once !== false, duree: dureeValide(Number(body.duree)) });
     LS.set('msgs', all);
     marqueConversation(c.cid, body.ts || Date.now());
     return true;
@@ -2159,15 +2189,15 @@ button.chip{cursor:pointer;font:inherit}
     const d = m.dur ? ' · ' + m.dur + ' s' : '';
     const vignette = qrVignette(m.cid + ':' + m.ts);
     if (m.dir === 'out') return '<div class="tile mine">' + vignette + '<span class="tt"><b>Message vocal envoyé</b><span class="hint">' + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + d + '</span></span></div>';
-    if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread nuit') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + (m.seen ? '' : fondCarte(m.mid)) + vignette + '<span class="tt">' + (m.seen ? '<b>Message vocal à réécouter</b><span class="hint">Toucher pour réécouter' + d + '</span>' : '<b>Message vocal reçu</b><span class="hint">Toucher pour écouter' + d + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
-    if (m.state === 'open') return '<div class="bubble">' + lecteurHTML(m.mid, m.dur) + '<div class="bubble-timer">' + 'Reste ouvert pendant l’écoute, puis se referme ' + libelleDuree(m.cid) + ' après.' + '</div><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div>';
+    if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread nuit') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + (m.seen ? '' : fondCarte(m.mid, true)) + vignette + '<span class="tt">' + (m.seen ? '<b>Message vocal à réécouter</b><span class="hint">Toucher pour réécouter' + d + '</span>' : '<b>Message vocal reçu</b><span class="hint">Toucher pour écouter' + d + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
+    if (m.state === 'open') return '<div class="bubble">' + lecteurHTML(m.mid, m.dur) + '<div class="bubble-timer">' + 'Reste ouvert pendant l’écoute, puis se referme ' + libelleDureeMessage(m) + ' après.' + '</div><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div>';
     return '<div class="tile read">' + qrVignette(m.cid + ':' + m.ts, 'faded') + '<span class="tt"><b>Message vocal lu</b><span class="hint">Le contenu a été effacé</span></span></div>';
   }
   function msgHTML(m) {
     if (m.kind === 'voice') return msgVoiceHTML(m);
     if (m.kind === 'fichier') return msgFichierHTML(m);
     if (m.dir === 'out') return '<div class="tile mine">' + qrVignette(m.cid + ':' + m.ts) + '<span class="tt"><b>' + (m.recu ? 'Message reçu' : 'Message envoyé') + '</b><span class="hint">' + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + '</span></span></div>';
-    if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread nuit') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + (m.seen ? '' : fondCarte(m.mid)) + qrVignette(m.cid + ':' + m.ts) + '<span class="tt">' + (m.seen ? '<b>Message à relire</b><span class="hint">Toucher pour revoir</span>' : '<b>QR code reçu</b><span class="hint">Toucher pour lire' + ' · visible ' + libelleDuree(m.cid) + ', puis effacé' + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
+    if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread nuit') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + (m.seen ? '' : fondCarte(m.mid, false)) + qrVignette(m.cid + ':' + m.ts) + '<span class="tt">' + (m.seen ? '<b>Message à relire</b><span class="hint">Toucher pour revoir</span>' : '<b>QR code reçu</b><span class="hint">Toucher pour lire' + ' · visible ' + libelleDureeMessage(m) + ', puis effacé' + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
     if (m.state === 'open') {
       return '<div class="bubble bubble-ouvert" role="button" tabindex="0" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + esc(m.text) + piecesMsgHTML(m) + ('<span class="bubble-timer" data-until="' + esc(m.until) + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span>') + '<span class="bubble-fin">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</span></div>';
     }
@@ -2789,17 +2819,17 @@ button.chip{cursor:pointer;font:inherit}
     if (!c) return '';
     const on = S.once !== false;
     const panneau = S.plusPanneau;
-    const v = lectureReglee(c);
+    const v = S.duree;
     const bouton = (classe, action, arg, icone, libelle, sous) => '<button class="act' + (classe ? ' ' + classe : '') + '" type="button" data-act="' + action + '" data-arg="' + esc(arg) + '"><span class="rond">' + icone + '</span><span>' + libelle + (sous ? '<small>' + sous + '</small>' : '') + '</span></button>';
     const fichier = (id, icone, libelle, accept, capture) => '<label class="act"><span class="rond">' + icone + '</span><span>' + libelle + '</span><input id="' + id + '" class="sr-only" type="file"' + (accept ? ' accept="' + accept + '"' : '') + (capture ? ' capture="' + capture + '"' : '') + '></label>';
-    const listeDurees = panneau === 'duree' ? '<section class="list">' + DUREES_LECTURE.map(([d, t]) => '<button class="rowlink' + (v === d ? ' on' : '') + '" type="button" data-act="setlecture" data-arg="' + esc(cid) + '|' + d + '"><span>' + t + '</span>' + (v === d ? '<span class="state" style="color:var(--accent)">' + I.check + '</span>' : '') + '</button>').join('') + '</section>' : '';
+    const listeDurees = panneau === 'duree' ? '<section class="list">' + DUREES_LECTURE.map(([d, t]) => '<button class="rowlink' + (v === d ? ' on' : '') + '" type="button" data-act="setduree" data-arg="' + d + '"><span>' + t + '</span>' + (v === d ? '<span class="state" style="color:var(--accent)">' + I.check + '</span>' : '') + '</button>').join('') + '</section>' : '';
     return '<div class="plus-sheet"><div class="grille-actions">' +
       fichier('pickPhoto', I.image, 'Photo', 'image/*', '') +
       fichier('pickCamera', I.camera, 'Caméra', 'image/*,video/*', 'environment') +
       fichier('pickDoc', I.file, 'Document', '', '') +
       bouton('', 'showevent', '', I.calendar, 'Événement', '') +
       bouton('', 'showlink', '', I.link, 'Lien', '') +
-      bouton(panneau === 'duree' ? 'on' : '', 'plusduree', '', I.clock, 'Durée', libelleDuree(cid)) +
+      bouton(panneau === 'duree' ? 'on' : '', 'plusduree', '', I.clock, 'Durée', libelleSecondes(S.duree)) +
       bouton('', 'togglemode', '', on ? I.eye : I.eyeoff, 'Mode', on ? 'Lecture unique' : 'Lecture multiple') +
       bouton('', 'go', 'verrouille', I.lock, 'Verrouiller', '') +
       bouton('danger', 'cut', cid, I.unlink, 'Couper le lien', '') +
@@ -2985,10 +3015,6 @@ button.chip{cursor:pointer;font:inherit}
     return '<div class="screen">' + topbar({ backAct: 'conv', backArg: c.cid, title: 'Réglages' }) +
       '<section class="card form"><label class="label" for="cname">Nom dans vos contacts</label><input id="cname" class="field" placeholder="Nom obligatoire" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" value="' + esc(c.name || '') + '">' + formStatus() + '<p class="hint">Ce nom n’apparaît que sur votre téléphone. L’autre personne garde le sien.</p><button class="btn btn-primary" data-act="renommercontact" data-arg="' + esc(c.cid) + '">Enregistrer le nom</button></section>' +
       '<div class="card code-card"><span class="code-label">Code de ce contact</span><div class="code">' + esc(c.label) + '</div></div>' +
-      '<section class="stack"><div class="section-title">Durée de lecture</div><p class="hint">Un message ouvert reste lisible ce temps, puis il est effacé. Touchez-le pour le fermer tout de suite.</p>' +
-      '<section class="list">' +
-        DUREES_LECTURE.map(([v, t]) => { const choisi = lectureReglee(c) === v; return '<button class="rowlink' + (choisi ? ' on' : '') + '" type="button" data-act="setlecture" data-arg="' + esc(c.cid) + '|' + v + '"><span>' + t + '</span>' + (choisi ? '<span class="state" style="color:var(--accent)">' + I.check + '</span>' : '') + '</button>'; }).join('') +
-      '</section></section>' +
       '<section class="list"><button class="rowlink" data-act="go" data-arg="verrouille"><span>Verrouiller l’application</span>' + I.chev + '</button>' +
       '<button class="rowlink danger" data-act="cut" data-arg="' + esc(c.cid) + '"><span>Couper le lien</span>' + I.chev + '</button></section>' +
       '<p class="hint">Couper le lien efface la conversation des deux côtés. Pour reprendre contact, il faut une nouvelle connexion.</p>' +
@@ -4363,7 +4389,7 @@ button.chip{cursor:pointer;font:inherit}
         const nom = p.file.name.slice(0, 120);
         const type = (p.file.type || '').slice(0, 100);
         const midFichier = rid(10);   // identifiant de l’envoi : le destinataire le renvoie dans son accusé de réception
-        const meta = await encryptFor(key, { id: envoi.id, nom: nom, type: type, taille: p.file.size, total: envoi.total, genre: p.kind, apercu: (p.kind === 'photo' || (p.kind === 'document' && typeApercu(p.file.name, p.file.type))) && p.apercu === true, ts: envoi.debut, mid: midFichier });
+        const meta = await encryptFor(key, { id: envoi.id, nom: nom, type: type, taille: p.file.size, total: envoi.total, genre: p.kind, apercu: (p.kind === 'photo' || (p.kind === 'document' && typeApercu(p.file.name, p.file.type))) && p.apercu === true, duree: S.duree, ts: envoi.debut, mid: midFichier });
         await S.db.collection('box').add({ to: await mailboxOf(c.raw), from: S.me.raw, kind: 'fichier', ts: Date.now(), iv: meta.iv, ct: meta.ct });
         const all = msgsAll();
         all.push({ mid: midFichier, cid: cid, dir: 'out', kind: 'fichier', fichier: { nom: nom, type: type, taille: p.file.size, genre: p.kind, apercu: (p.kind === 'photo' || (p.kind === 'document' && typeApercu(p.file.name, p.file.type))) && p.apercu === true }, state: 'sent', ts: Date.now(), once: false });
@@ -4374,7 +4400,7 @@ button.chip{cursor:pointer;font:inherit}
       }
       if (text || liens.length || evenements.length) {
         const midTexte = rid(10);   // identifiant de l’envoi : le destinataire le renvoie dans son accusé de réception
-        const body = await encryptFor(key, { t: text, ts: Date.now(), once: S.once !== false, liens: liens, evenements: evenements, mid: midTexte });
+        const body = await encryptFor(key, { t: text, ts: Date.now(), once: S.once !== false, duree: S.duree, liens: liens, evenements: evenements, mid: midTexte });
         await S.db.collection('box').add({ to: await mailboxOf(c.raw), from: S.me.raw, kind: 'msg', ts: Date.now(), iv: body.iv, ct: body.ct });
         const all = msgsAll();
         all.push({ mid: midTexte, cid: cid, dir: 'out', state: 'sent', ts: Date.now(), once: S.once !== false });
@@ -4460,7 +4486,7 @@ button.chip{cursor:pointer;font:inherit}
     const taille = Number(body.taille);
     if (id.length < 16 || id.length > 64 || !(total >= 1 && total <= 400) || !(taille >= 0 && taille <= max)) return false;
     const all = msgsAll();
-    all.push({ mid: docId, cid: c.cid, dir: 'in', kind: 'fichier', fichier: { id: id, nom: String(body.nom || 'fichier').slice(0, 120), type: String(body.type || '').slice(0, 100), taille: taille, total: total, genre: genre, apercu: (genre === 'photo' || (genre === 'document' && typeApercu(String(body.nom || ''), String(body.type || '')))) && body.apercu === true }, state: 'new', ts: body.ts || Date.now(), once: false });
+    all.push({ mid: docId, cid: c.cid, dir: 'in', kind: 'fichier', fichier: { id: id, nom: String(body.nom || 'fichier').slice(0, 120), type: String(body.type || '').slice(0, 100), taille: taille, total: total, genre: genre, apercu: (genre === 'photo' || (genre === 'document' && typeApercu(String(body.nom || ''), String(body.type || '')))) && body.apercu === true }, state: 'new', ts: body.ts || Date.now(), once: false, duree: dureeValide(Number(body.duree)) });
     LS.set('msgs', all);
     marqueConversation(c.cid, body.ts || Date.now());
     if (body.mid) envoyerRecu(c, body.mid);
@@ -4600,7 +4626,7 @@ button.chip{cursor:pointer;font:inherit}
     }
     S.apercuEnCours = null;
     photosOuvertes[mid] = url;
-    modifierMessage(mid, (x) => { x.state = 'open'; x.seen = true; x.until = Date.now() + dureeLecture(x.cid); });
+    modifierMessage(mid, (x) => { x.state = 'open'; x.seen = true; x.until = Date.now() + dureeDeMessage(x); });
     render();
   }
   // Enregistrer une photo que l’expéditeur autorise : elle est déchiffrée ici, enregistrée, puis effacée du relais.
@@ -4744,7 +4770,7 @@ button.chip{cursor:pointer;font:inherit}
     const all = msgsAll();
     const m = all.find((x) => x.mid === mid);
     if (m && m.state === 'new') {
-      if (!m.seen) m.until = Date.now() + dureeLecture(m.cid);   // premier regard : le temps de lecture commence
+      if (!m.seen) m.until = Date.now() + dureeDeMessage(m);   // premier regard : le temps de lecture commence
       else if (Date.now() > (m.until || 0)) { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); LS.set('msgs', all); go('conv', S.arg); return; }   // à relire : son temps est écoulé, il a disparu
       m.state = 'open'; m.seen = true; LS.set('msgs', all);
     }
@@ -4990,7 +5016,7 @@ button.chip{cursor:pointer;font:inherit}
     enregistrerphoto: (mid) => actEnregistrerPhoto(mid),
     togglefichier: (arg) => { const a = (S.attach || [])[Number(arg)]; if (a) a.apercu = !a.apercu; renderAttach(); },
     fermermsg: (mid) => actFermerMessage(mid),
-    setlecture: (arg) => { const [cid, v] = String(arg).split('|'); const cs = contacts(); const c = cs.find((x) => x.cid === cid); if (c) { c.lecture = Number(v); LS.set('contacts', cs); } S.plusOpen = false; S.plusPanneau = null; S.plusMsg = ''; render(); },
+    setduree: (v) => { S.duree = dureeValide(Number(v)) || 60; LS.set('dureeEnvoi', S.duree); S.plusOpen = false; S.plusPanneau = null; S.plusMsg = ''; render(); },
     cut: (cid) => { S.plusOpen = false; S.plusPanneau = null; S.plusMsg = ''; go('couper', cid); },
     cutyes: (cid) => actCut(cid),
     effacerdemarre: () => actEffacerDemarre(),
@@ -5533,6 +5559,7 @@ button.chip{cursor:pointer;font:inherit}
   async function init() {
     if (ACHATS_APPLE) { demandeApple({ action: 'produits' }); demandeApple({ action: 'solde' }); }
     S.me = LS.get('me', null);
+    S.duree = dureeValide(Number(LS.get('dureeEnvoi', 60))) || 60;   // durée d’ouverture de vos messages : vous la choisissez, elle reste sur cet appareil
     S.once = LS.get('lectureUnique', true) !== false;   // mode choisi par l’expéditeur, gardé sur cet appareil
     // Le prénom d’une invitation s’enregistre à mesure qu’on le tape : il reste sur ce téléphone, il n’est jamais envoyé.
     document.addEventListener('input', (e) => { if (e.target && e.target.id === 'invlabel' && S.screen === 'inviter' && S.arg) renommerInvitation(S.arg, e.target.value.trim().slice(0, 24)); });

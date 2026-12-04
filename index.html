@@ -5321,8 +5321,10 @@ button.chip{cursor:pointer;font:inherit}
     if (idActif !== 'a' || !getPrefs().sound) return;
     if (Date.now() - dernierSon < 4000) return;
     dernierSon = Date.now();
+    // La vibration accompagne le son seulement quand la sonnerie peut vraiment sonner : sonnerie en pause, rien ne vibre seul
+    const pret = sonPret();
     playChime();
-    if (idActif === 'a' && navigator.vibrate) navigator.vibrate([300, 150, 300]);   // Android : vibration en plus du son
+    if (idActif === 'a' && pret && navigator.vibrate) navigator.vibrate([300, 150, 300]);   // Android : vibration en plus du son
   }
   // Arrêt des notifications : le service worker et les anciens abonnements sont retirés, pour que rien ne reste sur le téléphone.
   async function cleanupNotifications() {
@@ -5483,6 +5485,7 @@ button.chip{cursor:pointer;font:inherit}
     if (idActif === 'b') { setPref('sound', !getPrefs().sound); return go('identite'); }
     if (getPrefs().sound) { setPref('sound', false); return go('identite'); }
     setPref('sound', true);
+    preparerSonnerie();
     playChime(undefined, true);
     go('identite');
     flashNow({ t: 'Sonnerie activée. Elle sonne à l’arrivée d’un message, tant que l’appli est ouverte.', ok: true });
@@ -5597,6 +5600,8 @@ button.chip{cursor:pointer;font:inherit}
     window.addEventListener('focus', verifierVersion);
     // Au démarrage : l’abonnement est vérifié et réenregistré (il peut avoir changé).
     cleanupNotifications();
+    // La sonnerie est prête dès l’ouverture : au premier toucher, elle est déverrouillée tout de suite
+    if (getPrefs().sound) preparerSonnerie();
     if (getPrefs().notif) registerWorker().then(retryPush).catch(() => {});
     // Seconde identité : appui long de 2 secondes sur la carte « Mon identité », quand la première est ouverte.
     let minuteurGeste = null, departGeste = null;

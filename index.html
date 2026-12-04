@@ -1845,19 +1845,22 @@ button.chip{cursor:pointer;font:inherit}
     touchSon();   // le son partagé s’active dans le geste du toucher : la pluie du micro en a besoin
     if (!window.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return flashNow({ t: 'Le message vocal n’est pas disponible sur ce téléphone.' });
     let stream;
+    categorieAudio('auto');   // le micro garde la catégorie d’origine d’iOS ; elle revient à « lecture » à l’arrêt
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch (e) { return flashNow({ t: 'Micro refusé. Autorisez-le pour cette appli.' }); }
-    if (S.voice || S.screen !== 'conv') { stream.getTracks().forEach((t) => t.stop()); return; }
+    catch (e) { categorieAudio('playback'); return flashNow({ t: 'Micro refusé. Autorisez-le pour cette appli.' }); }
+    if (S.voice || S.screen !== 'conv') { stream.getTracks().forEach((t) => t.stop()); categorieAudio('playback'); return; }
     const mime = pickMime();
     let rec;
     try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 16000 } : { audioBitsPerSecond: 16000 }); }
-    catch (e) { stream.getTracks().forEach((t) => t.stop()); return flashNow({ t: 'Enregistrement impossible sur ce téléphone.' }); }
+    catch (e) { stream.getTracks().forEach((t) => t.stop()); categorieAudio('playback'); return flashNow({ t: 'Enregistrement impossible sur ce téléphone.' }); }
     const v = { phase: 'rec', rec: rec, stream: stream, chunks: [], start: Date.now(), timer: null, cid: S.arg, direct: !!direct, pluie: null };
     rec.ondataavailable = (e) => { if (e.data && e.data.size) v.chunks.push(e.data); };
     rec.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
       clearInterval(v.timer);
       if (v.pluie) v.pluie.arreter();
+      libererContexteSon();   // le micro est coupé : son contexte est fermé, pour qu’iOS rende le son de l’appli
+      categorieAudio('playback');
       const blob = new Blob(v.chunks, { type: rec.mimeType || mime || 'audio/webm' });
       // L’enveloppe du volume (un niveau par tranche de 90 ms) part avec le vocal : Léo verra la même vague
       S.voice = { phase: 'ready', blob: blob, url: URL.createObjectURL(blob), dur: Math.max(1, Math.round((Date.now() - v.start) / 1000)), cid: v.cid, en: v.pluie ? v.pluie.enveloppe.slice() : [] };
@@ -1896,7 +1899,9 @@ button.chip{cursor:pointer;font:inherit}
       if (v.pluie) v.pluie.arreter();
       if (v.rec.state !== 'inactive') v.rec.stop();
       v.stream.getTracks().forEach((t) => t.stop());
+      libererContexteSon();
     }
+    categorieAudio('playback');
     if (v.url) URL.revokeObjectURL(v.url);
     S.voice = null;
   }
@@ -5148,7 +5153,7 @@ button.chip{cursor:pointer;font:inherit}
     S.plusOpen = false;   // le menu « + » se referme après le choix
     render();
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { stopVoice(true); arreterParArriere(); } else { poll(); verifierVersion(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { stopVoice(true); arreterParArriere(); } else { categorieAudio('playback'); poll(); verifierVersion(); } });
   document.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'draft') { autoGrow(); syncComposerAct(); } if (ev.target && ev.target.id === 'recherche') appliquerRecherche(); if (ev.target && (ev.target.id === 's1' || ev.target.id === 'u1')) majJauge(ev.target); });
 
   function tick() {
@@ -5250,6 +5255,18 @@ button.chip{cursor:pointer;font:inherit}
   }
   // La notice « sonnerie en pause » : sur l’accueil et dans une conversation, là où un message peut arriver.
   function noticeSonPause() { return idActif === 'a' && getPrefs().sound && !sonPret() ? '<div class="sonnerie-pause">' + notice('info', 'La sonnerie est en pause. Touchez l’écran une fois pour la réactiver.') + '</div>' : ''; }
+  // Le contexte audio du son est fermé à l’arrêt du micro : le micro ne reste pas branché sur le son de l’appli (iPhone).
+  // Le suivant se crée au toucher suivant. La sonnerie passe d’abord par son élément audio, qui ne dépend pas de ce contexte.
+  function libererContexteSon() {
+    const c = ctxSon;
+    ctxSon = null;
+    if (c) { try { c.close().catch(() => {}); } catch (e) { /* déjà fermé */ } }
+  }
+  // iPhone : la catégorie « lecture » fait jouer le son de l’appli comme dans Safari. Pendant un enregistrement au micro,
+  // on garde la catégorie d’origine (« auto »).
+  function categorieAudio(type) {
+    try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) { /* iOS sans cette API : rien à faire */ }
+  }
   function touchSon() {
     const c = sonContexte();
     if (!c || c.state === 'running') return;
@@ -5605,6 +5622,7 @@ button.chip{cursor:pointer;font:inherit}
     // Au démarrage : l’abonnement est vérifié et réenregistré (il peut avoir changé).
     cleanupNotifications();
     // La sonnerie est prête dès l’ouverture : au premier toucher, elle est déverrouillée tout de suite
+    categorieAudio('playback');   // dès l’ouverture : le son de l’appli suit la catégorie « lecture », comme dans Safari
     if (getPrefs().sound) preparerSonnerie();
     if (getPrefs().notif) registerWorker().then(retryPush).catch(() => {});
     // Seconde identité : appui long de 2 secondes sur la carte « Mon identité », quand la première est ouverte.

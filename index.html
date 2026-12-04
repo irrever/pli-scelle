@@ -1823,7 +1823,8 @@ button.chip{cursor:pointer;font:inherit}
       const s = Math.floor((Date.now() - v.start) / 1000);
       const el = $('#voicetimer');
       if (el) el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-      if (Date.now() - v.start >= VOICE_MAX_MS) stopVoice();
+      // Limite atteinte : le vocal reste en attente (« Envoyer le vocal »). Il ne part jamais seul.
+      if (Date.now() - v.start >= VOICE_MAX_MS) { v.direct = false; stopVoice(); }
     }, 500);
     render();
   }
@@ -3004,6 +3005,10 @@ button.chip{cursor:pointer;font:inherit}
     const d = document.getElementById('draft');
     if (!b || !d) return;
     const envoi = d.value.trim() !== '' || (S.attach || []).length > 0;
+    // Quand le bouton passe d’« envoi » à micro (après un envoi, ou une pièce retirée), le micro attend une seconde :
+    // un second toucher au même endroit ne lance pas d’enregistrement.
+    if (S.modeBouton === 'envoi' && !envoi) S.micAt = Date.now();
+    S.modeBouton = envoi ? 'envoi' : 'micro';
     b.dataset.act = envoi ? 'send' : 'voicerec';
     b.className = 'act-btn ' + (envoi ? 'act-send' : 'act-mic');
     b.innerHTML = envoi ? I.send : I.mic;
@@ -4385,6 +4390,7 @@ button.chip{cursor:pointer;font:inherit}
     const m = msgsAll().find((x) => x.mid === mid);
     const url = photosOuvertes[mid];
     if (!m || m.state !== 'open' || m.agrandie || !url) return;
+    stopVoice(true);   // un vocal en cours passe en attente, sans partir : l’aperçu n’envoie rien
     modifierMessage(mid, (x) => { x.agrandie = true; });
     const fond = document.createElement('div');
     fond.id = 'apercu-photo';
@@ -4758,7 +4764,7 @@ button.chip{cursor:pointer;font:inherit}
     reprisenon: (a) => refuserReprise(a),
     recharger: recharger,
     togglemode: () => { S.once = S.once === false; LS.set('lectureUnique', S.once !== false); updateOnceChip(); render(); },
-    voicerec: () => startVoice(true),
+    voicerec: () => { if (S.micAt && Date.now() - S.micAt < 1000) return; startVoice(true); },
     plusmenu: () => { S.plusOpen = !S.plusOpen; S.plusMsg = ''; if (!S.plusOpen) S.plusPanneau = null; render(); },
     plusduree: () => { S.plusPanneau = S.plusPanneau === 'duree' ? null : 'duree'; render(); },
     voicestop: () => stopVoice(),

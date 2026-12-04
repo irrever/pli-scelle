@@ -311,6 +311,10 @@ body:has(.conv-screen),body:has(.conv-screen)::before{background:var(--fil)}
 .tile.nuit .nouveau{background:var(--accent-soft);color:var(--accent)}
 .tile.nuit .tt,.tile.nuit .qr-thumb{position:relative}
 .carte-pluie{position:absolute;inset:0;width:100%;height:100%;opacity:.5;pointer-events:none;display:block}
+.fermee{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:82%}
+.fermee .tile{max-width:none}
+.fermee-mention{margin:0 0 0 4px;font-size:13px;line-height:1.35;color:var(--muted)}
+.fermee-mention b{font-weight:600;color:var(--ink-2)}
 .btn-send{width:auto;min-width:96px;min-height:50px;padding:0 16px;border-radius:14px}
 .chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--ink-2);align-self:flex-start}
 .chip.on{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
@@ -553,6 +557,7 @@ button.chip{cursor:pointer;font:inherit}
   const DUREE_TRACE_MS = 10 * 60 * 1000;   // une trace reste 10 minutes, de chaque côté : « Message lu » à la réception, « Envoyé » puis « Reçu » à l’envoi
   const EFFACE_MS = DUREE_TRACE_MS;
   const photosOuvertes = {};   // photos en aperçu affichées en petit : adresses d’image en mémoire seulement, jamais enregistrées
+  const photosBlobs = {};      // contenu déchiffré des photos ouvertes, en mémoire seulement : « Enregistrer dans Photos » s’ouvre dans le toucher
   const MAX_FAILS = 5;
   const EMP = {};   // emblème de chaque contact, calculé une fois (clé : identité + contact)
   const EMP_EN_COURS = new Set();
@@ -2196,13 +2201,17 @@ button.chip{cursor:pointer;font:inherit}
     marqueConversation(c.cid, body.ts || Date.now());
     return true;
   }
+  // Message fermé : la bulle reste à sa place, sans contenu. La mention de fermeture se lit juste en dessous, hors de la bulle.
+  function mentionFermee(icone, titre, detail) {
+    return '<div class="fermee"><div class="tile read">' + icone + '</div><p class="fermee-mention"><b>' + titre + '</b> · ' + detail + '</p></div>';
+  }
   function msgVoiceHTML(m) {
     const d = m.dur ? ' · ' + m.dur + ' s' : '';
     const vignette = qrVignette(m.cid + ':' + m.ts);
     if (m.dir === 'out') return '<div class="tile mine">' + vignette + '<span class="tt"><b>Message vocal envoyé</b><span class="hint">' + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + d + '</span></span></div>';
     if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread nuit') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + (m.seen ? '' : fondCarte(m.mid, true)) + vignette + '<span class="tt">' + (m.seen ? '<b>Message vocal à réécouter</b><span class="hint">Toucher pour réécouter' + d + '</span>' : '<b>Message vocal reçu</b><span class="hint">Toucher pour écouter' + d + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
     if (m.state === 'open') return '<div class="bubble">' + lecteurHTML(m.mid, m.dur) + '<div class="bubble-timer">' + 'Reste ouvert pendant l’écoute, puis se referme ' + libelleDureeMessage(m) + ' après.' + '</div><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div>';
-    return '<div class="tile read">' + qrVignette(m.cid + ':' + m.ts, 'faded') + '<span class="tt"><b>Message vocal lu</b><span class="hint">Le contenu a été effacé</span></span></div>';
+    return mentionFermee(qrVignette(m.cid + ':' + m.ts, 'faded'), 'Message vocal lu', 'Le contenu a été effacé');
   }
   function msgHTML(m) {
     if (m.kind === 'voice') return msgVoiceHTML(m);
@@ -2212,7 +2221,7 @@ button.chip{cursor:pointer;font:inherit}
     if (m.state === 'open') {
       return '<div class="bubble bubble-ouvert" role="button" tabindex="0" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + esc(m.text) + piecesMsgHTML(m) + ('<span class="bubble-timer" data-until="' + esc(m.until) + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span>') + '<span class="bubble-fin">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</span></div>';
     }
-    return '<div class="tile read">' + qrVignette(m.cid + ':' + m.ts, 'faded') + '<span class="tt"><b>Message lu</b><span class="hint">Le contenu a été effacé</span></span></div>';
+    return mentionFermee(qrVignette(m.cid + ':' + m.ts, 'faded'), 'Message lu', 'Le contenu a été effacé');
   }
   function emptyState() {
     return '<div class="list"><div class="empty">' + I.user + '<b>Aucun contact pour l’instant</b><span>Ajoutez une personne, face à face ou à distance.</span></div></div>';
@@ -4507,6 +4516,10 @@ button.chip{cursor:pointer;font:inherit}
     if (body.mid) envoyerRecu(c, body.mid);
     return true;
   }
+  // Toute réception non lue a la même carte, bleu nuit et sous la pluie : vocal, message, photo ou document.
+  function carteNonLue(action, mid, vocal, contenu) {
+    return '<button class="tile unread nuit" data-act="' + action + '" data-arg="' + esc(mid) + '">' + fondCarte(mid, vocal) + contenu + '</button>';
+  }
   // Tuile d’un fichier : la consigne reste jusqu’au téléchargement ; ensuite la tuile dit qu’il a été effacé.
   function msgFichierHTML(m) {
     if (estPhoto(m) && m.state === 'open') return photoBulleHTML(m);
@@ -4517,13 +4530,13 @@ button.chip{cursor:pointer;font:inherit}
     const icoFane = qrVignette(m.mid, 'faded');
     const detail = '<span class="fichier-ligne"><span class="fichier-nom">' + esc(f.nom || '') + '</span><span class="fichier-taille"> · ' + tailleFichier(f.taille) + '</span></span>';
     if (m.dir === 'out') return '<div class="tile mine">' + ico + '<span class="tt"><b>' + titreFichier(f.genre, m.recu ? 'recu' : 'envoye') + '</b><span class="hint">' + detail + (f.apercu ? ' · aperçu seulement, effacée à l’ouverture' : ' · téléchargé une fois, puis effacé') + '</span></span></div>';
-    if (m.state === 'new' && f.genre === 'photo') return '<button class="tile unread" data-act="voirfichier" data-arg="' + esc(m.mid) + '">' + ico + '<span class="tt"><b>' + titreFichier(f.genre, 'recu') + '</b><span class="hint">' + detail + '</span><span class="hint">' + (f.apercu ? 'Aperçu seulement : vous pouvez la voir, pas la télécharger.' : 'Vous pouvez la voir, puis l’enregistrer dans Photos.') + '</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span></button>';
-    if (m.state === 'new' && f.apercu) return '<button class="tile unread" data-act="voirfichier" data-arg="' + esc(m.mid) + '">' + ico + '<span class="tt"><b>' + titreFichier(f.genre, 'recu') + '</b><span class="hint">' + detail + '</span><span class="hint">Aperçu seulement : vous pouvez la voir, pas la télécharger.</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span></button>';
-    if (m.state === 'new') return '<button class="tile unread" data-act="telechargerfichier" data-arg="' + esc(m.mid) + '">' + ico + '<span class="tt"><b>' + titreFichier(f.genre, 'recu') + '</b><span class="hint">' + detail + '</span><span class="hint">Téléchargez le fichier : il sera supprimé juste après.</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.telechargement === m.mid ? 'Téléchargement…' : 'Télécharger') + '</span><span class="nouveau">Nouveau</span></span></button>';
-    if (m.expire) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + (doc ? 'Document expiré' : 'Photo expirée') + '</b><span class="hint">Non téléchargé dans les 48 heures : il a été effacé</span></span></div>';
-    if (m.enregistree) return '<div class="tile read">' + icoFane + '<span class="tt"><b>Photo enregistrée</b><span class="hint">Enregistrée sur ce téléphone.</span></span></div>';
-    if (m.vu) return '<div class="tile read">' + icoFane + '<span class="tt"><b>Photo vue</b><span class="hint">Aperçu terminé : elle a été effacée du relais</span></span></div>';
-    return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + titreFichier(f.genre, 'telecharge') + '</b><span class="hint">Effacé du relais après le téléchargement</span></span></div>';
+    if (m.state === 'new' && f.genre === 'photo') return carteNonLue('voirfichier', m.mid, false, ico + '<span class="tt"><b>' + titreFichier(f.genre, 'recu') + '</b><span class="hint">' + detail + '</span><span class="hint">' + (f.apercu ? 'Aperçu seulement : vous pouvez la voir, pas la télécharger.' : 'Vous pouvez la voir, puis l’enregistrer dans Photos.') + '</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span>');
+    if (m.state === 'new' && f.apercu) return carteNonLue('voirfichier', m.mid, false, ico + '<span class="tt"><b>' + titreFichier(f.genre, 'recu') + '</b><span class="hint">' + detail + '</span><span class="hint">Aperçu seulement : vous pouvez la voir, pas la télécharger.</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span>');
+    if (m.state === 'new') return carteNonLue('telechargerfichier', m.mid, false, ico + '<span class="tt"><b>' + titreFichier(f.genre, 'recu') + '</b><span class="hint">' + detail + '</span><span class="hint">Téléchargez-le : il est effacé du relais une fois enregistré.</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.telechargement === m.mid ? 'Téléchargement…' : 'Télécharger') + '</span><span class="nouveau">Nouveau</span></span>');
+    if (m.expire) return mentionFermee(icoFane, doc ? 'Document expiré' : 'Photo expirée', 'Non téléchargé dans les 48 heures : il a été effacé');
+    if (m.enregistree) return mentionFermee(icoFane, doc ? 'Document enregistré' : 'Photo enregistrée', (doc ? 'Enregistré' : 'Enregistrée') + ' sur ce téléphone.');
+    if (m.vu) return mentionFermee(icoFane, 'Photo vue', 'Aperçu terminé : elle a été effacée du relais');
+    return mentionFermee(icoFane, titreFichier(f.genre, 'telecharge'), 'Effacé du relais après le téléchargement');
   }
   // Téléchargement : les morceaux sont déchiffrés sur ce téléphone, le fichier est enregistré, puis effacé du relais.
   async function actTelechargerFichier(mid) {
@@ -4539,23 +4552,8 @@ button.chip{cursor:pointer;font:inherit}
     const afficher = (n) => { const el = document.getElementById('fp-' + mid); if (el) el.textContent = 'Téléchargement : ' + n + ' / ' + f.total; };
     afficher(0);
     try {
-      const key = await sharedKey(c.raw);
-      const moi = await mailboxOf(S.me.raw);
-      const morceaux = new Array(f.total);
-      let lus = 0;
-      await parQuatre(f.total, async (i) => {
-        const rows = await rpc('pli_piece_get', { p_mailbox: moi, p_secret: S.me.secret, p_id: f.id, p_idx: i });
-        const ligne = Array.isArray(rows) ? rows[0] : null;
-        if (!ligne) throw new Error('introuvable');
-        morceaux[i] = await dechiffrerOctets(key, ligne.out_data);
-        lus++;
-        afficher(lus);
-      });
-      enregistrerFichier(new Blob(morceaux, { type: f.type || 'application/octet-stream' }), f.nom);
-      let efface = true;
-      try { await rpc('pli_piece_delete', { p_mailbox: moi, p_secret: S.me.secret, p_id: f.id }); } catch (e) { efface = false; }
-      if (!efface) LS.set('fichiersAEffacer', LS.get('fichiersAEffacer', []).concat([f.id]));
-      marquer((x) => { x.state = 'gone'; x.goneAt = Date.now(); });
+      // Le document reste sur le relais jusqu’à son enregistrement : il attend le toucher « Enregistrer »
+      ouvrirFichierPret(mid, await recupererFichier(m, c, afficher));
     } catch (e) {
       if (e && e.message === 'introuvable') {
         marquer((x) => { x.state = 'gone'; x.goneAt = Date.now(); x.expire = true; });
@@ -4568,19 +4566,57 @@ button.chip{cursor:pointer;font:inherit}
       render();
     }
   }
-  // Morceaux déchiffrés et réassemblés, sans rien enregistrer : sert à l’aperçu.
-  async function recupererFichier(m, c) {
+  // Le document déchiffré attend un toucher « Enregistrer » : c’est ce toucher qui ouvre la feuille de partage du téléphone.
+  // Le document n’est effacé du relais qu’une fois enregistré : annulé, ou mis de côté avec « Plus tard », il reste.
+  function ouvrirFichierPret(mid, contenu) {
+    const m = msgsAll().find((x) => x.mid === mid);
+    if (!m) return;
+    const f = m.fichier || {};
+    const nom = nomSur(f.nom || 'document');
+    const fond = document.createElement('div');
+    fond.id = 'fichier-pret';
+    fond.className = 'apercu-fond';
+    fond.innerHTML = '<p class="apercu-note"><b>' + esc(nom) + '</b> est déchiffré sur ce téléphone.</p>' +
+      '<p class="apercu-note">Touchez « Enregistrer » : le téléphone propose de le ranger dans Fichiers. Tant qu’il n’est pas enregistré, il reste sur le relais.</p>' +
+      '<button type="button" class="btn btn-primary fichier-pret-enregistrer">Enregistrer</button>' +
+      '<button type="button" class="btn btn-discret fichier-pret-plus-tard">Plus tard</button>';
+    fond.addEventListener('contextmenu', (e) => e.preventDefault());
+    const enregistrer = fond.querySelector('.fichier-pret-enregistrer');
+    enregistrer.addEventListener('click', () => {
+      enregistrer.disabled = true;   // la feuille de partage est ouverte : on ne peut pas en ouvrir une seconde
+      let partage;
+      try { partage = enregistrerRecu(contenu, nom, f.type); } catch (e) { partage = Promise.reject(e); }
+      partage.then((enregistre) => {
+        if (!enregistre) { enregistrer.disabled = false; return; }   // annulé dans la feuille : le document reste
+        fond.remove();
+        effacerDuRelais(f.id);
+        modifierMessage(mid, (x) => { x.state = 'gone'; x.goneAt = Date.now(); x.enregistree = true; });
+        render();
+      }, () => {
+        enregistrer.disabled = false;
+        flashNow({ t: 'Enregistrement impossible. Réessayez.', ok: false });
+      });
+    });
+    fond.querySelector('.fichier-pret-plus-tard').addEventListener('click', () => { fond.remove(); render(); });
+    document.body.appendChild(fond);
+  }
+  // Morceaux déchiffrés et réassemblés, sans rien enregistrer : sert à l’aperçu, au téléchargement et à l’enregistrement,
+  // pour toute réception (photo ou document). surMorceau, s’il est donné, reçoit le nombre de morceaux lus.
+  async function recupererFichier(m, c, surMorceau) {
     const f = m.fichier;
     const key = await sharedKey(c.raw);
     const moi = await mailboxOf(S.me.raw);
     const morceaux = new Array(f.total);
+    let lus = 0;
     await parQuatre(f.total, async (i) => {
       const rows = await rpc('pli_piece_get', { p_mailbox: moi, p_secret: S.me.secret, p_id: f.id, p_idx: i });
       const ligne = Array.isArray(rows) ? rows[0] : null;
       if (!ligne) throw new Error('introuvable');
       morceaux[i] = await dechiffrerOctets(key, ligne.out_data);
+      lus++;
+      if (surMorceau) surMorceau(lus);
     });
-    return new Blob(morceaux, { type: f.type || 'image/jpeg' });
+    return new Blob(morceaux, { type: f.type || (estPhoto(m) ? 'image/jpeg' : 'application/octet-stream') });
   }
   // Aperçu seulement : la photo s’affiche dans une fenêtre, sans lien de téléchargement. À la fermeture, elle est effacée du relais.
   // Photo en aperçu : elle apparaît petite dans le fil, avec le même temps qu’un message. Un toucher l’agrandit, une seule fois.
@@ -4602,6 +4638,7 @@ button.chip{cursor:pointer;font:inherit}
   function retirerApercuPhoto(mid) {
     const url = photosOuvertes[mid];
     if (url) { URL.revokeObjectURL(url); delete photosOuvertes[mid]; }
+    delete photosBlobs[mid];
     const ov = document.getElementById('apercu-photo');
     if (ov && ov.dataset.mid === mid) ov.remove();
   }
@@ -4631,8 +4668,8 @@ button.chip{cursor:pointer;font:inherit}
     if (!c) return;
     if (Date.now() - (m.ts || 0) > FICHIER_DUREE_MS) { modifierMessage(mid, (x) => { x.state = 'gone'; x.goneAt = Date.now(); x.expire = true; }); return render(); }
     S.apercuEnCours = mid;
-    let url = null;
-    try { url = URL.createObjectURL(await recupererFichier(m, c)); }
+    let contenu = null;
+    try { contenu = await recupererFichier(m, c); }
     catch (e) {
       S.apercuEnCours = null;
       if (e && e.message === 'introuvable') { modifierMessage(mid, (x) => { x.state = 'gone'; x.goneAt = Date.now(); x.expire = true; }); flashNow({ t: 'Ce fichier n’est plus sur le relais : il a expiré.', ok: false }); }
@@ -4640,38 +4677,26 @@ button.chip{cursor:pointer;font:inherit}
       return render();
     }
     S.apercuEnCours = null;
-    photosOuvertes[mid] = url;
+    photosBlobs[mid] = contenu;   // gardée pour « Enregistrer dans Photos », qui doit s’ouvrir dans le toucher
+    photosOuvertes[mid] = URL.createObjectURL(contenu);
     modifierMessage(mid, (x) => { x.state = 'open'; x.seen = true; x.until = Date.now() + dureeDeMessage(x); });
     render();
   }
-  // Enregistrer une photo que l’expéditeur autorise : elle est déchiffrée ici, enregistrée, puis effacée du relais.
-  async function actEnregistrerPhoto(mid) {
-    if (S.telechargement) return;
+  // Enregistrer une photo que l’expéditeur autorise. La feuille de partage s’ouvre dans le toucher, la photo étant déjà déchiffrée
+  // à son ouverture : le téléphone exige ce geste. Elle n’est effacée du relais qu’une fois enregistrée ; annulée, elle reste visible.
+  function actEnregistrerPhoto(mid) {
     const m = msgsAll().find((x) => x.mid === mid);
-    if (!m || m.state !== 'open' || !estPhoto(m) || m.fichier.apercu) return;
-    const c = contacts().find((x) => x.cid === m.cid);
-    if (!c) return;
-    S.telechargement = mid;
-    try {
-      const contenu = await recupererFichier(m, c);
-      enregistrerFichier(contenu, m.fichier.nom);
-      let efface = true;
-      try { const moi = await mailboxOf(S.me.raw); await rpc('pli_piece_delete', { p_mailbox: moi, p_secret: S.me.secret, p_id: m.fichier.id }); } catch (e) { efface = false; }
-      if (!efface) LS.set('fichiersAEffacer', LS.get('fichiersAEffacer', []).concat([m.fichier.id]));
+    const contenu = photosBlobs[mid];
+    if (!m || !contenu || m.state !== 'open' || !estPhoto(m) || m.fichier.apercu) return;
+    let partage;
+    try { partage = enregistrerRecu(contenu, m.fichier.nom, m.fichier.type); } catch (e) { partage = Promise.reject(e); }
+    return partage.then((enregistree) => {
+      if (!enregistree) return;
       retirerApercuPhoto(mid);
       modifierMessage(mid, (x) => { x.state = 'gone'; x.goneAt = Date.now(); x.enregistree = true; x.until = 0; });
-    } catch (e) {
-      if (e && e.message === 'introuvable') {
-        retirerApercuPhoto(mid);
-        modifierMessage(mid, (x) => { x.state = 'gone'; x.goneAt = Date.now(); x.expire = true; });
-        flashNow({ t: 'Ce fichier n’est plus sur le relais : il a expiré.', ok: false });
-      } else {
-        flashNow({ t: 'Enregistrement impossible. Vérifiez la connexion, puis réessayez.', ok: false });
-      }
-    } finally {
-      S.telechargement = null;
-    }
-    render();
+      effacerDuRelais(m.fichier.id);
+      render();
+    }, () => flashNow({ t: 'Enregistrement impossible. Réessayez.', ok: false }));
   }
   // Un toucher agrandit la photo, une seule fois. Refermer l’agrandissement la termine.
   function actAgrandirPhoto(mid) {
@@ -4749,12 +4774,33 @@ button.chip{cursor:pointer;font:inherit}
     });
     document.body.appendChild(fond);
   }
+  // Nom de fichier sans caractères interdits, sur le téléphone comme sur l’ordinateur
+  function nomSur(nom) { return String(nom || 'fichier').replace(/[\\\/:*?"<>|]/g, '') || 'fichier'; }
+  // Enregistre un fichier reçu sur ce téléphone, par la feuille de partage (« Enregistrer dans Photos », « Enregistrer dans Fichiers »).
+  // Doit être appelée directement dans le toucher. Résultat : true si enregistré, false si annulé dans la feuille.
+  function enregistrerRecu(contenu, nom, type) {
+    const fichier = new File([contenu], nomSur(nom), { type: type || contenu.type || 'application/octet-stream' });
+    if (navigator.share && navigator.canShare && navigator.canShare({ files: [fichier] })) {
+      return navigator.share({ files: [fichier], title: nomSur(nom) }).then(() => true, (e) => {
+        if (e && e.name === 'AbortError') return false;
+        throw e;
+      });
+    }
+    enregistrerFichier(contenu, nom);   // ordinateur : téléchargement classique du navigateur
+    return Promise.resolve(true);
+  }
+  // Efface un fichier du relais une fois enregistré. Si le relais ne répond pas, il reste en file : repris au tour suivant.
+  async function effacerDuRelais(id) {
+    let efface = true;
+    try { const moi = await mailboxOf(S.me.raw); await rpc('pli_piece_delete', { p_mailbox: moi, p_secret: S.me.secret, p_id: id }); } catch (e) { efface = false; }
+    if (!efface) LS.set('fichiersAEffacer', LS.get('fichiersAEffacer', []).concat([id]));
+  }
   // Enregistre le fichier sur le téléphone : le navigateur le range dans ses téléchargements.
   function enregistrerFichier(blob, nom) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = String(nom || 'fichier').replace(/[\\\/:*?"<>|]/g, '') || 'fichier';
+    a.download = nomSur(nom);
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -5100,7 +5146,10 @@ button.chip{cursor:pointer;font:inherit}
     const fn = ACTS[el.dataset.act];
     if (!fn) return;
     el.disabled = true;
-    Promise.resolve().then(() => fn(el.dataset.arg)).catch((err) => { console.warn('Pli', err); setStatus('formstatus', 'err', errText(err)); })
+    // Lancée tout de suite, dans le toucher : la feuille de partage du téléphone n’accepte que ce geste-là, pas une suite différée
+    let fait;
+    try { fait = Promise.resolve(fn(el.dataset.arg)); } catch (err) { fait = Promise.reject(err); }
+    fait.catch((err) => { console.warn('Pli', err); setStatus('formstatus', 'err', errText(err)); })
       .finally(() => { if (el.isConnected) el.disabled = false; });
   });
   // Photo prise avec l’appareil : lecture du QR code, puis vérification du type.

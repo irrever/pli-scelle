@@ -286,8 +286,10 @@ body:has(.conv-screen),body:has(.conv-screen)::before{background:var(--fil)}
 .bubble.mine{margin-left:auto;background:var(--accent-soft);border-color:transparent;border-radius:18px 18px 6px 18px}
 .tile{display:flex;align-items:center;gap:12px;max-width:82%;padding:12px 14px;border-radius:16px;background:var(--surface);border:1px solid var(--line-2);box-shadow:var(--shadow);color:var(--ink);text-align:left;cursor:pointer}
 .tile .ico{color:var(--accent)}
-.tile.mine{margin-left:auto;background:var(--accent-soft);border-color:transparent;cursor:default;color:var(--accent)}
-.tile.mine .ico{color:var(--accent)}
+.tile.mine{margin-left:auto;background:linear-gradient(180deg,var(--nuit-haut),var(--nuit-bas));border:2px solid var(--nuit-bas);box-shadow:0 2px 12px rgba(16,35,58,.25);cursor:default;color:var(--id-ink)}
+.tile.mine b{color:var(--id-ink)}
+.tile.mine .hint{color:var(--id-muted)}
+.tile.mine .ico{color:var(--id-ink)}
 .composer{display:flex;flex-direction:column;gap:10px;padding-top:10px;border-top:1px solid var(--line-2);background:var(--bg);position:sticky;bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 .composer-row{display:flex;gap:8px;align-items:flex-end}
 .composer-row .btn-plus{margin-bottom:5px}

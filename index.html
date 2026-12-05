@@ -569,7 +569,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v187';
+  const APP_VERSION = 'v188';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -837,7 +837,43 @@ button.chip{cursor:pointer;font:inherit}
   const IDENTITES = ['a', 'b'];   // la première identité, et la seconde (cachée)
   const presente = (id) => localStorage.getItem('pli.' + id + '.me') !== null;
   const contacts = () => LS.get('contacts', []);
-  const msgsAll = () => LS.get('msgs', []);
+  // Fermetures faites dans cette session (lecture unique terminée, lecture multiple refermée) que le téléphone n’a pas enregistrées.
+  // La liste lue les applique : l’écran et le toucher restent justes, et l’écriture est réessayée à chaque tour.
+  let fermeturesEnAttente = {};   // identité:mid → champs à appliquer
+  let stockageRefuse = false;
+  const msgsAll = () => LS.get('msgs', []).map((m) => {
+    const ferme = fermeturesEnAttente[idActif + ':' + m.mid];
+    return ferme ? Object.assign(m, ferme) : m;
+  });
+  // Écrit la liste des messages. Si le téléphone refuse, les fermetures restent ici, et un avis est donné une seule fois.
+  function enregistrerMessages(liste) {
+    if (LS.set('msgs', liste)) {
+      Object.keys(fermeturesEnAttente).forEach((k) => { if (k.indexOf(idActif + ':') === 0) delete fermeturesEnAttente[k]; });
+      stockageRefuse = false;
+      return true;
+    }
+    liste.forEach((m) => {
+      if (m.state === 'gone') fermeturesEnAttente[idActif + ':' + m.mid] = { state: 'gone', goneAt: m.goneAt, text: '' };
+      else if (m.state === 'new' && m.seen && m.once === false) fermeturesEnAttente[idActif + ':' + m.mid] = { state: 'new' };
+    });
+    if (!stockageRefuse) { stockageRefuse = true; flashNow({ t: 'Le téléphone refuse d’enregistrer les messages. L’écran reste à jour, l’enregistrement sera réessayé.', ok: false }); }
+    return false;
+  }
+  // Les fermetures non enregistrées sont réécrites sur la liste relue à l’instant : rien de ce qui a changé ailleurs n’est écrasé.
+  function reessaieFermetures() {
+    const cles = Object.keys(fermeturesEnAttente).filter((k) => k.indexOf(idActif + ':') === 0);
+    if (!cles.length) return;
+    if (LS.get('msgs', null) === null) { cles.forEach((k) => { delete fermeturesEnAttente[k]; }); return; }   // identité effacée entre-temps : rien à réécrire
+    enregistrerMessages(msgsAll());
+  }
+  // L’écran montre une bulle que le stockage ne tient plus pour ouverte (refermée depuis une autre fenêtre de l’app) :
+  // il se redessine d’après le stockage. Une bulle n’est affichée que pour un message ouvert.
+  function bulleRefermee() {
+    const bulles = Array.from(document.querySelectorAll('[data-act="fermermsg"], [data-act="agrandirphoto"], [data-act="reprendrephoto"]'));
+    if (!bulles.length) return false;
+    const tous = msgsAll();
+    return bulles.some((el) => { const m = tous.find((x) => x.mid === el.dataset.arg); return !m || m.state !== 'open'; });
+  }
   const pendingAll = () => LS.get('pending', []);
   const invitesAll = () => LS.get('invites', []);
   const pendingById = (pid) => pendingAll().find((p) => p.pid === pid) || null;
@@ -885,7 +921,7 @@ button.chip{cursor:pointer;font:inherit}
     ancienSouvenir(c);
     LS.set('contacts', cs.filter((x) => x.cid !== cid));
     msgsAll().filter((m) => m.cid === cid && m.kind === 'voice').forEach((m) => vdel('audio', m.mid).catch(() => {}));
-    LS.set('msgs', msgsAll().filter((m) => m.cid !== cid));
+    enregistrerMessages(msgsAll().filter((m) => m.cid !== cid));
     LS.set('pending', pendingAll().filter((p) => p.peer !== c.raw));
     return c;
   }
@@ -919,7 +955,7 @@ button.chip{cursor:pointer;font:inherit}
     for (const m of all) if (m.kind === 'fichier' && m.dir === 'in' && m.state === 'new' && Date.now() - (m.ts || 0) > FICHIER_DUREE_MS) { m.state = 'gone'; m.goneAt = Date.now(); m.expire = true; ch = true; }
     const now = Date.now();
     const reste = all.filter((m) => { if (!traceEffacee(m, now)) return true; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); ch = true; return false; });
-    if (ch) LS.set('msgs', reste);
+    if (ch) enregistrerMessages(reste);
     finPhotos.forEach((m) => finEffetsPhoto(m));
     return ch;
   }
@@ -1415,7 +1451,7 @@ button.chip{cursor:pointer;font:inherit}
     const body = await decryptFrom(key, m.iv, m.ct);
     const all = msgsAll();
     all.push({ mid: docId, cid: c.cid, dir: 'in', text: String(body.t || ''), liens: nettoyerLiens(body.liens), evenements: nettoyerEvenements(body.evenements), state: 'new', ts: body.ts || Date.now(), once: body.once !== false, duree: dureeValide(Number(body.duree)) });
-    LS.set('msgs', all);
+    enregistrerMessages(all);
     marqueConversation(c.cid, body.ts || Date.now());
     if (body.mid) envoyerRecu(c, body.mid);
     return true;
@@ -1436,7 +1472,7 @@ button.chip{cursor:pointer;font:inherit}
     const body = await decryptFrom(key, m.iv, m.ct);
     const all = msgsAll();
     const trace = all.find((x) => x.dir === 'out' && x.mid === body.recu);
-    if (trace && !trace.recu) { trace.recu = true; LS.set('msgs', all); S.needRender = true; }
+    if (trace && !trace.recu) { trace.recu = true; enregistrerMessages(all); S.needRender = true; }
     return false;
   }
   async function onCut(m) {
@@ -1854,7 +1890,7 @@ button.chip{cursor:pointer;font:inherit}
   function keepVoiceOpen(mid) {
     const all = msgsAll();
     const m = all.find((x) => x.mid === mid);
-    if (m && m.state === 'open') { m.until = Date.now() + dureeDeMessage(m); LS.set('msgs', all); }
+    if (m && m.state === 'open') { m.until = Date.now() + dureeDeMessage(m); enregistrerMessages(all); }
   }
   function voicePlaying() { return Array.from(document.querySelectorAll('audio[data-voice]')).some((a) => !a.paused && !a.ended); }
   function hydrateVoices() {
@@ -2201,7 +2237,7 @@ button.chip{cursor:pointer;font:inherit}
       await Promise.all([envoyer(), envoyer(), envoyer(), envoyer()]);
       const all = msgsAll();
       all.push({ mid: rid(10), cid: cid, dir: 'out', kind: 'voice', dur: v.dur, state: 'sent', ts: Date.now(), once: S.once !== false });
-      LS.set('msgs', all);
+      enregistrerMessages(all);
       marqueConversation(cid, Date.now());
       cancelVoice();
       go('conv', cid);
@@ -2227,7 +2263,7 @@ button.chip{cursor:pointer;font:inherit}
     await vdel('parts', m.vid);
     const all = msgsAll();
     all.push({ mid: m.vid, cid: c.cid, dir: 'in', kind: 'voice', dur: body.dur || 0, state: 'new', ts: body.ts || Date.now(), once: body.once !== false, duree: dureeValide(Number(body.duree)) });
-    LS.set('msgs', all);
+    enregistrerMessages(all);
     marqueConversation(c.cid, body.ts || Date.now());
     return true;
   }
@@ -4046,7 +4082,7 @@ button.chip{cursor:pointer;font:inherit}
     const avant = S.me, ouverte = idActif;
     for (const id of IDENTITES.filter(presente)) {
       idActif = id; S.me = LS.get('me', null);
-      LS.set('msgs', msgsAll().filter((m) => m.dir !== 'in'));
+      enregistrerMessages(msgsAll().filter((m) => m.dir !== 'in'));
       await viderVoixRecues();
       try { if (S.me && S.me.secret) await purgerRelais(true); } catch (e) { /* hors ligne : le relais sera vidé plus tard */ }
     }
@@ -4444,7 +4480,7 @@ button.chip{cursor:pointer;font:inherit}
         await S.db.collection('box').add({ to: await mailboxOf(c.raw), from: S.me.raw, kind: 'fichier', ts: Date.now(), iv: meta.iv, ct: meta.ct });
         const all = msgsAll();
         all.push({ mid: midFichier, cid: cid, dir: 'out', kind: 'fichier', fichier: { nom: nom, type: type, taille: p.file.size, genre: p.kind, apercu: (p.kind === 'photo' || (p.kind === 'document' && typeApercu(p.file.name, p.file.type))) && p.apercu === true }, state: 'sent', ts: Date.now(), once: false });
-        LS.set('msgs', all);
+        enregistrerMessages(all);
         S.attach = (S.attach || []).filter((a) => a !== p);
         S.envoiProg = '';
         renderAttach();
@@ -4455,7 +4491,7 @@ button.chip{cursor:pointer;font:inherit}
         await S.db.collection('box').add({ to: await mailboxOf(c.raw), from: S.me.raw, kind: 'msg', ts: Date.now(), iv: body.iv, ct: body.ct });
         const all = msgsAll();
         all.push({ mid: midTexte, cid: cid, dir: 'out', state: 'sent', ts: Date.now(), once: S.once !== false });
-        LS.set('msgs', all);
+        enregistrerMessages(all);
       }
     } catch (e) {
       S.envoiEnCours = false;
@@ -4538,7 +4574,7 @@ button.chip{cursor:pointer;font:inherit}
     if (id.length < 16 || id.length > 64 || !(total >= 1 && total <= 400) || !(taille >= 0 && taille <= max)) return false;
     const all = msgsAll();
     all.push({ mid: docId, cid: c.cid, dir: 'in', kind: 'fichier', fichier: { id: id, nom: String(body.nom || 'fichier').slice(0, 120), type: String(body.type || '').slice(0, 100), taille: taille, total: total, genre: genre, apercu: (genre === 'photo' || (genre === 'document' && typeApercu(String(body.nom || ''), String(body.type || '')))) && body.apercu === true }, state: 'new', ts: body.ts || Date.now(), once: false, duree: dureeValide(Number(body.duree)) });
-    LS.set('msgs', all);
+    enregistrerMessages(all);
     marqueConversation(c.cid, body.ts || Date.now());
     if (body.mid) envoyerRecu(c, body.mid);
     return true;
@@ -4572,7 +4608,7 @@ button.chip{cursor:pointer;font:inherit}
     if (!m || m.kind !== 'fichier' || m.dir !== 'in' || m.state !== 'new' || !m.fichier) return;
     const c = contacts().find((x) => x.cid === m.cid);
     if (!c) return;
-    const marquer = (fn) => { const frais = msgsAll(); const x = frais.find((y) => y.mid === mid); if (x) { fn(x); LS.set('msgs', frais); } };
+    const marquer = (fn) => { const frais = msgsAll(); const x = frais.find((y) => y.mid === mid); if (x) { fn(x); enregistrerMessages(frais); } };
     if (Date.now() - (m.ts || 0) > FICHIER_DUREE_MS) { marquer((x) => { x.state = 'gone'; x.goneAt = Date.now(); x.expire = true; }); return render(); }
     const f = m.fichier;
     S.telechargement = mid;
@@ -4666,7 +4702,7 @@ button.chip{cursor:pointer;font:inherit}
   }
   function modifierMessage(mid, fn) {
     const frais = msgsAll(); const x = frais.find((y) => y.mid === mid);
-    if (x) { fn(x); LS.set('msgs', frais); }
+    if (x) { fn(x); enregistrerMessages(frais); }
   }
   // L’image d’une photo est libérée, et son agrandissement, s’il est ouvert, se referme avec elle.
   function retirerApercuPhoto(mid) {
@@ -4690,7 +4726,7 @@ button.chip{cursor:pointer;font:inherit}
     const all = msgsAll(); const m = all.find((x) => x.mid === mid);
     if (!m || m.state === 'gone') return;
     m.state = 'gone'; m.goneAt = Date.now(); m.vu = true; m.until = 0; m.fin = 'agrandissement';
-    LS.set('msgs', all);
+    enregistrerMessages(all);
     finEffetsPhoto(m);
     render();
   }
@@ -4792,7 +4828,7 @@ button.chip{cursor:pointer;font:inherit}
     if (!m || m.kind !== 'fichier' || m.dir !== 'in' || m.state !== 'new' || !m.fichier || !m.fichier.apercu) return;
     const c = contacts().find((x) => x.cid === m.cid);
     if (!c) return;
-    const marquer = (fn) => { const frais = msgsAll(); const x = frais.find((y) => y.mid === mid); if (x) { fn(x); LS.set('msgs', frais); } };
+    const marquer = (fn) => { const frais = msgsAll(); const x = frais.find((y) => y.mid === mid); if (x) { fn(x); enregistrerMessages(frais); } };
     if (Date.now() - (m.ts || 0) > FICHIER_DUREE_MS) { marquer((x) => { x.state = 'gone'; x.goneAt = Date.now(); x.expire = true; }); return render(); }
     const f = m.fichier;
     S.apercuEnCours = mid;
@@ -4883,19 +4919,20 @@ button.chip{cursor:pointer;font:inherit}
   function actFermerMessage(mid) {
     const all = msgsAll();
     const m = all.find((x) => x.mid === mid);
-    if (!m || m.state !== 'open' || estPhoto(m)) return;   // une photo se ferme avec son agrandissement
-    if (m.once === false) { m.state = 'new'; }   // lecture multiple : refermé, il reste à relire jusqu’à sa disparition (l’échéance ne change pas)
-    else { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); }
-    LS.set('msgs', all);
-    go('conv', S.arg);
+    if (m && m.state === 'open' && !estPhoto(m)) {   // une photo se ferme avec son agrandissement
+      if (m.once === false) { m.state = 'new'; }   // lecture multiple : refermé, il reste à relire jusqu’à sa disparition (l’échéance ne change pas)
+      else { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); }
+      enregistrerMessages(all);
+    }
+    go('conv', S.arg);   // toujours redessiné : une bulle déjà refermée ailleurs disparaît aussi
   }
   function actReveal(mid) {
     const all = msgsAll();
     const m = all.find((x) => x.mid === mid);
     if (m && m.state === 'new') {
       if (!m.seen) m.until = Date.now() + dureeDeMessage(m);   // premier regard : le temps de lecture commence
-      else if (Date.now() > (m.until || 0)) { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); LS.set('msgs', all); go('conv', S.arg); return; }   // à relire : son temps est écoulé, il a disparu
-      m.state = 'open'; m.seen = true; LS.set('msgs', all);
+      else if (Date.now() > (m.until || 0)) { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); enregistrerMessages(all); go('conv', S.arg); return; }   // à relire : son temps est écoulé, il a disparu
+      m.state = 'open'; m.seen = true; enregistrerMessages(all);
     }
     go('conv', S.arg);
   }
@@ -5286,6 +5323,8 @@ button.chip{cursor:pointer;font:inherit}
     }
     document.querySelectorAll('audio[data-voice]').forEach((a) => { if (!a.paused && !a.ended) keepVoiceOpen(a.dataset.voice); });
     if (expireOpened() && S.screen === 'conv') render();
+    else if (S.screen === 'conv' && bulleRefermee()) render();   // une bulle affichée n’est plus ouverte dans le stockage : l’écran reprend le stockage
+    reessaieFermetures();
     majProtectionEcran();
     document.querySelectorAll('[data-until]').forEach((el) => {
       const s = Math.max(0, Math.ceil((Number(el.dataset.until) - Date.now()) / 1000));

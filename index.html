@@ -5510,7 +5510,7 @@ button.chip{cursor:pointer;font:inherit}
   // Tant qu’un message reçu est ouvert, l’enveloppe iPhone masque l’écran dans les captures. Elle est prévenue à chaque changement.
   function majProtectionEcran() {
     const protege = msgsAll().some((m) => m.dir === 'in' && m.state === 'open');
-    if (protege === !!S.protegeEnvoye) return;
+    if (protege === S.protegeEnvoye) return;   // indéfini après un chargement : le premier affichage envoie toujours l’état réel
     S.protegeEnvoye = protege;
     try { window.webkit.messageHandlers.protection.postMessage({ protege: protege }); } catch (e) { /* hors de l’appli App Store : rien à masquer */ }
   }

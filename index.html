@@ -559,6 +559,7 @@ button.chip{cursor:pointer;font:inherit}
   function libelleDureeMessage(m) { return libelleSecondes(m.duree || lectureReglee(contacts().find((x) => x.cid === m.cid))); }
   // Photos et documents : 15 Mo et 25 Mo au plus. Envoyés par morceaux chiffrés de 96 Ko ; effacés au téléchargement, ou 48 heures après l’envoi.
   const FICHIER_PHOTO_MAX = 15 * 1024 * 1024, FICHIER_DOC_MAX = 25 * 1024 * 1024, FICHIER_MORCEAU = 96 * 1024, FICHIER_DUREE_MS = 48 * 60 * 60 * 1000;
+  const PHOTOS_PAR_ENVOI = 10;   // photos en attente au plus, choisies d’un coup ou en plusieurs fois : elles partent l’une après l’autre
   const DUREE_TRACE_MS = 10 * 60 * 1000;   // une trace reste 10 minutes, de chaque côté : « Message lu » à la réception, « Envoyé » puis « Reçu » à l’envoi
   const EFFACE_MS = DUREE_TRACE_MS;
   const photosOuvertes = {};   // photos en aperçu affichées en petit : adresses d’image en mémoire seulement, jamais enregistrées
@@ -568,7 +569,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v185';
+  const APP_VERSION = 'v186';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -2855,10 +2856,10 @@ button.chip{cursor:pointer;font:inherit}
     const panneau = S.plusPanneau;
     const v = dureeEnvoiPour(c);
     const bouton = (classe, action, arg, icone, libelle, sous) => '<button class="act' + (classe ? ' ' + classe : '') + '" type="button" data-act="' + action + '" data-arg="' + esc(arg) + '"><span class="rond">' + icone + '</span><span>' + libelle + (sous ? '<small>' + sous + '</small>' : '') + '</span></button>';
-    const fichier = (id, icone, libelle, accept, capture) => '<label class="act"><span class="rond">' + icone + '</span><span>' + libelle + '</span><input id="' + id + '" class="sr-only" type="file"' + (accept ? ' accept="' + accept + '"' : '') + (capture ? ' capture="' + capture + '"' : '') + '></label>';
+    const fichier = (id, icone, libelle, accept, capture, plusieurs) => '<label class="act"><span class="rond">' + icone + '</span><span>' + libelle + '</span><input id="' + id + '" class="sr-only" type="file"' + (accept ? ' accept="' + accept + '"' : '') + (capture ? ' capture="' + capture + '"' : '') + (plusieurs ? ' multiple' : '') + '></label>';
     const listeDurees = panneau === 'duree' ? '<section class="list">' + DUREES_LECTURE.map(([d, t]) => '<button class="rowlink' + (v === d ? ' on' : '') + '" type="button" data-act="setduree" data-arg="' + esc(cid) + '|' + d + '"><span>' + t + '</span>' + (v === d ? '<span class="state" style="color:var(--accent)">' + I.check + '</span>' : '') + '</button>').join('') + '</section>' : '';
     return '<div class="plus-sheet"><div class="grille-actions">' +
-      fichier('pickPhoto', I.image, 'Photo', 'image/*', '') +
+      fichier('pickPhoto', I.image, 'Photo', 'image/*', '', true) +
       fichier('pickCamera', I.camera, 'Caméra', 'image/*,video/*', 'environment') +
       fichier('pickDoc', I.file, 'Document', '', '') +
       bouton('', 'showevent', '', I.calendar, 'Événement', '') +
@@ -5204,16 +5205,25 @@ button.chip{cursor:pointer;font:inherit}
   document.addEventListener('change', (ev) => {
     const t = ev.target;
     if (!t || ['pickPhoto', 'pickCamera', 'pickDoc'].indexOf(t.id) < 0 || !t.files || !t.files[0]) return;
-    const choisi = t.files[0];
+    const choisis = Array.from(t.files);
     const estDoc = t.id === 'pickDoc';
-    // La caméra prend aussi les vidéos : une vidéo part comme un fichier téléchargeable (sans aperçu), jusqu’à 25 Mo.
-    const estVideo = t.id === 'pickCamera' && (String(choisi.type || '').indexOf('video/') === 0 || /\.(mov|mp4|m4v)$/i.test(choisi.name || ''));
-    const grand = estVideo || estDoc;
-    if (choisi.size > (grand ? FICHIER_DOC_MAX : FICHIER_PHOTO_MAX)) { t.value = ''; S.plusOpen = false; S.flash = { t: estVideo ? 'Vidéo trop lourde : 25 Mo au plus.' : estDoc ? 'Document trop lourd : 25 Mo au plus.' : 'Photo trop lourde : 15 Mo au plus.', ok: false }; return render(); }
     S.attach = S.attach || [];
-    S.attach.push({ kind: estVideo ? 'video' : estDoc ? 'document' : 'photo', label: choisi.name, file: choisi, apercu: false });
+    let trop = 0, enTrop = 0, lourde = '';
+    for (const choisi of choisis) {
+      // La caméra prend aussi les vidéos : une vidéo part comme un fichier téléchargeable (sans aperçu), jusqu’à 25 Mo.
+      const estVideo = t.id === 'pickCamera' && (String(choisi.type || '').indexOf('video/') === 0 || /\.(mov|mp4|m4v)$/i.test(choisi.name || ''));
+      const grand = estVideo || estDoc;
+      if (choisi.size > (grand ? FICHIER_DOC_MAX : FICHIER_PHOTO_MAX)) { trop++; lourde = estVideo ? 'Vidéo trop lourde : 25 Mo au plus.' : estDoc ? 'Document trop lourd : 25 Mo au plus.' : 'Photo trop lourde : 15 Mo au plus.'; continue; }
+      // Le menu « Photo » accepte plusieurs photos d’un coup : au plus PHOTOS_PAR_ENVOI en attente.
+      if (!estVideo && !estDoc && S.attach.filter((a) => a.kind === 'photo').length >= PHOTOS_PAR_ENVOI) { enTrop++; continue; }
+      S.attach.push({ kind: estVideo ? 'video' : estDoc ? 'document' : 'photo', label: choisi.name, file: choisi, apercu: false });
+    }
+    const messages = [];
+    if (trop) messages.push(choisis.length === 1 ? lourde : trop + (trop > 1 ? ' photos sont trop lourdes' : ' photo est trop lourde') + ' : 15 Mo au plus chacune.');
+    if (enTrop) messages.push(enTrop + (enTrop > 1 ? ' photos n’ont pas été ajoutées' : ' photo n’a pas été ajoutée') + ' : ' + PHOTOS_PAR_ENVOI + ' photos au plus par envoi.');
     t.value = '';
     S.plusOpen = false;   // le menu « + » se referme après le choix
+    if (messages.length) S.flash = { t: messages.join(' '), ok: false };
     render();
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { stopVoice(true); arreterParArriere(); } else { categorieAudio('playback'); poll(); verifierVersion(); } });

@@ -1229,6 +1229,7 @@ button.chip{cursor:pointer;font:inherit}
       case 'fichier': return onFichier(m, docId);
       case 'cut': return onCut(m);
       case 'pause': return onPause(m);
+      case 'capture': return onCapture(m);
       case 'reprise': return onReprise(m);
       case 'reprise-ok': return onRepriseOk(m);
       case 'reprise-refus': return onRepriseRefus(m);
@@ -1445,6 +1446,16 @@ button.chip{cursor:pointer;font:inherit}
     LS.set('contacts', all);
     S.flash = { t: (x.name || x.pseudo) + ' a supprimé son identité. Le lien reste en pause pendant 7 jours.' };
     return true;
+  }
+  // Capture d’écran pendant la lecture d’un de nos messages : signalée par la personne, chiffrée. Seul le fait est noté, jamais le contenu.
+  async function onCapture(m) {
+    const c = contacts().find((x) => x.raw === m.from);
+    if (!c) return false;
+    let p;
+    try { p = await decryptFrom(await sharedKey(c.raw), m.iv, m.ct); } catch (e) { return false; }
+    const heure = new Date(Number(p.ts) || Date.now()).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    voletAjouter({ t: (c.name || c.pseudo || 'Cette personne') + ' a pris une capture d’écran pendant la lecture de votre message, à ' + heure + '.' });
+    return false;   // une information, sans sonnerie : la cloche la garde
   }
   // Reprise : la personne a installé ses contacts avec sa nouvelle identité. Le lien repart, sans nouveau QR code.
   async function onReprise(m) {
@@ -3314,6 +3325,7 @@ button.chip{cursor:pointer;font:inherit}
     if ((S.screen !== 'identite' || (S.effacement && S.effacement.cible !== idActif)) && (S.effacement || decompteTimer)) quitterEffacement();
     if (S.screen !== 'codeoublie-decompte') arreterDecompteOublie();
     expireOpened();
+    majProtectionEcran();
     chargerEmpreintes();
     const app = $('#app');
     const fn = VIEWS[S.screen] || VIEWS.boot;
@@ -5214,6 +5226,7 @@ button.chip{cursor:pointer;font:inherit}
     }
     document.querySelectorAll('audio[data-voice]').forEach((a) => { if (!a.paused && !a.ended) keepVoiceOpen(a.dataset.voice); });
     if (expireOpened() && S.screen === 'conv') render();
+    majProtectionEcran();
     document.querySelectorAll('[data-until]').forEach((el) => {
       const s = Math.max(0, Math.ceil((Number(el.dataset.until) - Date.now()) / 1000));
       el.textContent = 'Se referme dans ' + s + ' s';
@@ -5492,6 +5505,24 @@ button.chip{cursor:pointer;font:inherit}
     if (attente) return attente(m || {});
     // Jeton reçu sans demande en cours (par exemple au retour d’une mise à jour d’iOS) : on l’inscrit si les notifications sont voulues.
     if (m && m.jeton && getPrefs().notif) subscribeNatif(m.jeton).then((ok) => { if (ok !== getPrefs().push) { setPref('push', ok); S.needRender = true; } }).catch(() => {});
+  };
+  // ---------- captures d’écran (appli App Store) ----------
+  // Tant qu’un message reçu est ouvert, l’enveloppe iPhone masque l’écran dans les captures. Elle est prévenue à chaque changement.
+  function majProtectionEcran() {
+    const protege = msgsAll().some((m) => m.dir === 'in' && m.state === 'open');
+    if (protege === !!S.protegeEnvoye) return;
+    S.protegeEnvoye = protege;
+    try { window.webkit.messageHandlers.protection.postMessage({ protege: protege }); } catch (e) { /* hors de l’appli App Store : rien à masquer */ }
+  }
+  // L’enveloppe signale chaque capture. Si un message reçu est ouvert, son expéditeur en est averti, chiffré : rien d’autre n’est envoyé.
+  window.pliCapture = () => {
+    const ouverts = msgsAll().filter((m) => m.dir === 'in' && m.state === 'open');
+    if (!ouverts.length) return;
+    [...new Set(ouverts.map((m) => m.cid))].forEach((cid) => {
+      const c = contacts().find((x) => x.cid === cid);
+      if (c) sendAuth(c.raw, 'capture', { ts: Date.now() }).catch(() => {});
+    });
+    flashNow({ t: 'Capture d’écran signalée à l’expéditeur.' });
   };
   function jetonNatif(demande, delai) {
     return new Promise((resolve) => {

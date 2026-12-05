@@ -569,6 +569,8 @@ button.chip{cursor:pointer;font:inherit}
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
   const APP_VERSION = 'v183';
+  // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
+  const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
   // Le nom n’est pas encore choisi : il ne s’écrit qu’ici (et dans les libellés générés).
   const MONNAIE = { un: 'sceau', pluriel: 'sceaux' };
@@ -5507,9 +5509,9 @@ button.chip{cursor:pointer;font:inherit}
     if (m && m.jeton && getPrefs().notif) subscribeNatif(m.jeton).then((ok) => { if (ok !== getPrefs().push) { setPref('push', ok); S.needRender = true; } }).catch(() => {});
   };
   // ---------- captures d’écran (appli App Store) ----------
-  // Tant qu’un message reçu est ouvert, l’enveloppe iPhone masque l’écran dans les captures. Elle est prévenue à chaque changement.
+  // L’enveloppe iPhone est prévenue à chaque changement. Désactivée (PROTECTION_ECRAN), elle reçoit seulement « non protégé » au premier affichage : un noir resté d’une session précédente est ainsi retiré.
   function majProtectionEcran() {
-    const protege = msgsAll().some((m) => m.dir === 'in' && m.state === 'open');
+    const protege = PROTECTION_ECRAN && msgsAll().some((m) => m.dir === 'in' && m.state === 'open');
     if (protege === S.protegeEnvoye) return;   // indéfini après un chargement : le premier affichage envoie toujours l’état réel
     S.protegeEnvoye = protege;
     try { window.webkit.messageHandlers.protection.postMessage({ protege: protege }); } catch (e) { /* hors de l’appli App Store : rien à masquer */ }

@@ -37,7 +37,7 @@ La clé publiable dans `index.html` est publique par conception : la protection 
 
 ## Photos et documents
 
-- Une photo part jusqu'à 15 Mo, un document jusqu'à 25 Mo. Rien n'est recompressé : le fichier reçu est identique à l'original.
+- Une photo part jusqu'à 15 Mo, un document jusqu'à 25 Mo. Rien n'est recompressé : le fichier reçu est identique à l'original. L'aperçu à l'écran est une copie de 2048 px au plus, pour ménager la mémoire du téléphone ; « Enregistrer dans Photos » garde l'original.
 - Le fichier est chiffré avec la clé du lien, puis envoyé par morceaux de 96 Ko dans la table `pli_pieces`. Le relais ne voit ni le nom du fichier ni son contenu : seulement des morceaux chiffrés, donc une taille approximative.
 - Le destinataire touche la tuile « Photo reçue » ou « Document reçu » : le fichier est reconstitué sur son téléphone, enregistré, puis effacé du relais. Il ne peut pas être téléchargé une seconde fois. Pour une photo, l’envoyeur peut choisir « Aperçu seul » : le destinataire la voit dans l’appli, sans bouton de téléchargement, et elle est effacée du relais à la fermeture. Ce n’est pas une protection absolue : une capture d’écran reste possible. Les documents restent téléchargeables. Si la page est rechargée pendant l’aperçu, la photo se revoit d’un toucher, avec le temps qui reste ; agrandie, elle est terminée.
 - Sans téléchargement, il est effacé au bout de 48 heures : côté relais (à chaque envoi et chaque lecture, et par `pli_pieces_purge()` si vous l'appelez à la main ou par `pg_cron`), côté appli (la tuile devient « Photo expirée »).

@@ -569,7 +569,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v188';
+  const APP_VERSION = 'v189';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -4682,6 +4682,31 @@ button.chip{cursor:pointer;font:inherit}
     return new Blob(morceaux, { type: f.type || (estPhoto(m) ? 'image/jpeg' : 'application/octet-stream') });
   }
   // Aperçu seulement : la photo s’affiche dans une fenêtre, sans lien de téléchargement. À la fermeture, elle est effacée du relais.
+  // Photo affichée : l’image à l’écran est une copie d’au plus 2048 px de côté. Une photo de 12 Mpx décodée occupe environ 50 Mo en mémoire,
+  // et plusieurs photos ouvertes ensemble peuvent faire recharger la page sur iPhone (la photo se referme alors d’un coup).
+  // « Enregistrer dans Photos » garde l’original. Si la copie n’est pas possible, l’original s’affiche, comme avant.
+  const APERCU_COTE_MAX = 2048;
+  async function copieApercu(contenu) {
+    const url = URL.createObjectURL(contenu);
+    let c = null;
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const k = Math.min(1, APERCU_COTE_MAX / Math.max(img.naturalWidth, img.naturalHeight));
+      c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k));
+      c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const petite = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.9));
+      return petite || contenu;
+    } catch (e) {
+      return contenu;
+    } finally {
+      if (c) { c.width = 1; c.height = 1; }
+      URL.revokeObjectURL(url);
+    }
+  }
   // Photo en aperçu : elle apparaît petite dans le fil, avec le même temps qu’un message. Un toucher l’agrandit, une seule fois.
   // Elle se termine à la fin de son temps, ou quand son agrandissement est refermé ; elle est alors effacée du relais.
   // Si la page a été rechargée, son image n’est plus là : elle se revoit d’un toucher, avec le temps qui reste (photoInterrompueHTML).
@@ -4746,9 +4771,10 @@ button.chip{cursor:pointer;font:inherit}
       else flashNow({ t: 'Ouverture impossible. Vérifiez la connexion, puis réessayez.', ok: false });
       return render();
     }
+    const affichee = await copieApercu(contenu);   // avant de libérer l’état : pendant la copie, la photo reste « Ouverture… »
     S.apercuEnCours = null;
     photosBlobs[mid] = contenu;   // gardée pour « Enregistrer dans Photos », qui doit s’ouvrir dans le toucher
-    photosOuvertes[mid] = URL.createObjectURL(contenu);
+    photosOuvertes[mid] = URL.createObjectURL(affichee);
     modifierMessage(mid, (x) => { x.state = 'open'; x.seen = true; x.until = Date.now() + dureeDeMessage(x); });
     render();
   }
@@ -4771,12 +4797,13 @@ button.chip{cursor:pointer;font:inherit}
       } else flashNow({ t: 'Ouverture impossible. Vérifiez la connexion, puis réessayez.', ok: false });
       return render();
     }
+    const affichee = await copieApercu(contenu);   // avant de libérer l’état : sinon l’aperçu, sans état en cours, passerait pour interrompu
     S.apercuEnCours = null;
     // Finie pendant le chargement, son temps étant passé : on ne la montre plus.
     const apres = msgsAll().find((x) => x.mid === mid);
     if (!apres || apres.state !== 'open') return render();
     photosBlobs[mid] = contenu;
-    photosOuvertes[mid] = URL.createObjectURL(contenu);
+    photosOuvertes[mid] = URL.createObjectURL(affichee);
     modifierMessage(mid, (x) => { x.reprise = true; });
     render();
   }

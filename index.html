@@ -569,7 +569,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v190';
+  const APP_VERSION = 'v191';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -2278,7 +2278,7 @@ button.chip{cursor:pointer;font:inherit}
   function msgHTML(m) {
     if (m.kind === 'voice') return msgVoiceHTML(m);
     if (m.kind === 'fichier') return msgFichierHTML(m);
-    if (m.dir === 'out') return '<div class="tile mine">' + qrVignette(m.cid + ':' + m.ts) + '<span class="tt"><b>' + (m.recu ? 'Message reçu' : 'Message envoyé') + '</b><span class="hint">' + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + '</span></span></div>';
+    if (m.dir === 'out') return '<div class="tile mine">' + qrVignette(m.cid + ':' + m.ts) + '<span class="tt"><b>' + (m.recu ? 'Pli Scellé reçu' : 'Message envoyé') + '</b><span class="hint">' + (m.recu ? 'Message · ' : '') + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + '</span></span></div>';
     if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread nuit') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + (m.seen ? '' : fondCarte(m.mid, false)) + qrVignette(m.cid + ':' + m.ts) + '<span class="tt">' + (m.seen ? '<b>Message à relire</b><span class="hint">Toucher pour revoir</span>' : '<b>Pli Scellé reçu</b><span class="hint">Toucher pour lire' + ' · visible ' + libelleDureeMessage(m) + ', puis effacé' + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
     if (m.state === 'open') {
       return '<div class="msg-ouvert"><div class="bubble bubble-ouvert" role="button" tabindex="0" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + esc(m.text) + piecesMsgHTML(m) + '</div><div class="hors-bulle"><span class="bubble-timer" data-until="' + esc(m.until) + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span><span class="bubble-fin">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</span></div></div>';
@@ -2966,10 +2966,10 @@ button.chip{cursor:pointer;font:inherit}
     if (t.indexOf('text/') === 0 || /\.(txt|md|csv|json)$/.test(n)) return 'texte';
     return null;
   }
-  // Titre d’une tuile de fichier selon son genre et son état : « Photo envoyée », « Vidéo reçue », « Document téléchargé »…
+  // Titre d’une tuile de fichier envoyé ou téléchargé : « Photo envoyée », « Document téléchargé »… La réception a son titre propre, « Pli Scellé reçu ».
   function titreFichier(genre, etat) {
-    const mots = genre === 'document' ? ['Document', 'envoyé', 'reçu', 'téléchargé'] : [genre === 'video' ? 'Vidéo' : 'Photo', 'envoyée', 'reçue', 'téléchargée'];
-    return mots[0] + ' ' + mots[{ envoye: 1, recu: 2, telecharge: 3 }[etat]];
+    const mots = genre === 'document' ? ['Document', 'envoyé', 'téléchargé'] : [genre === 'video' ? 'Vidéo' : 'Photo', 'envoyée', 'téléchargée'];
+    return mots[0] + ' ' + mots[{ envoye: 1, telecharge: 2 }[etat]];
   }
   function attachChipsHTML() {
     return (S.attach || []).map((a, i) => '<span class="attach-chip"><span>' + esc(a.label) + '</span>' + (a.file && (a.kind === 'photo' || (a.kind === 'document' && typeApercu(a.file.name, a.file.type))) ? '<button type="button" class="chip-opt" data-act="togglefichier" data-arg="' + i + '">' + (a.apercu ? 'Aperçu seul' : 'Téléchargeable') + '</button>' : '') + '<button type="button" data-act="rmattach" data-arg="' + i + '" aria-label="Retirer">×</button></span>').join('') + (S.envoiProg ? '<span id="fenvoi" class="hint">' + esc(S.envoiProg) + '</span>' : '');
@@ -4595,7 +4595,7 @@ button.chip{cursor:pointer;font:inherit}
     // Côté destinataire, le genre ouvre la ligne du nom : « Photo · IMG_1234.jpg · 2,3 Mo », sur une seule ligne.
     const genreMot = doc ? 'Document' : f.genre === 'video' ? 'Vidéo' : 'Photo';
     const detailRecu = '<span class="fichier-ligne"><span class="fichier-nom">' + genreMot + ' · ' + esc(f.nom || '') + '</span><span class="fichier-taille"> · ' + tailleFichier(f.taille) + '</span></span>';
-    if (m.dir === 'out') return '<div class="tile mine">' + ico + '<span class="tt"><b>' + titreFichier(f.genre, m.recu ? 'recu' : 'envoye') + '</b><span class="hint">' + detail + (f.apercu ? ' · aperçu seulement, effacée à l’ouverture' : ' · téléchargé une fois, puis effacé') + '</span></span></div>';
+    if (m.dir === 'out') return '<div class="tile mine">' + ico + '<span class="tt"><b>' + (m.recu ? 'Pli Scellé reçu' : titreFichier(f.genre, 'envoye')) + '</b><span class="hint">' + (m.recu ? detailRecu : detail) + (f.apercu ? ' · aperçu seulement, effacée à l’ouverture' : ' · téléchargé une fois, puis effacé') + '</span></span></div>';
     if (m.state === 'new' && f.genre === 'photo') return carteNonLue('voirfichier', m.mid, false, ico + '<span class="tt"><b>Pli Scellé reçu</b><span class="hint">' + detailRecu + '</span><span class="hint">' + (f.apercu ? 'Aperçu seulement : vous pouvez la voir, pas la télécharger.' : 'Vous pouvez la voir, puis l’enregistrer dans Photos.') + '</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span>');
     if (m.state === 'new' && f.apercu) return carteNonLue('voirfichier', m.mid, false, ico + '<span class="tt"><b>Pli Scellé reçu</b><span class="hint">' + detailRecu + '</span><span class="hint">Aperçu seulement : vous pouvez la voir, pas la télécharger.</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span>');
     if (m.state === 'new') return carteNonLue('telechargerfichier', m.mid, false, ico + '<span class="tt"><b>Pli Scellé reçu</b><span class="hint">' + detailRecu + '</span><span class="hint">Téléchargez-le : il est effacé du relais une fois enregistré.</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.telechargement === m.mid ? 'Téléchargement…' : 'Télécharger') + '</span><span class="nouveau">Nouveau</span></span>');

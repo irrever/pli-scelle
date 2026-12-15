@@ -569,7 +569,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v191';
+  const APP_VERSION = 'v192';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -3201,7 +3201,7 @@ button.chip{cursor:pointer;font:inherit}
       '<section><div class="section-title">Identités</div><div class="list"><button class="rowlink" data-act="go" data-arg="ajouteridentite"><span class="rico">' + svg(BQ_PICTOS.personnes) + '</span><span>Créer un agent double' + (creditsAgent() ? '<span class="row-sub">Payé : touchez pour le créer</span>' : '') + '</span>' + tarifHTML('agentDouble') + I.chev + '</button></div></section>' +
       '<section><div class="section-title">Alertes</div><div class="list"><button class="rowlink" data-act="togglesound"><span class="rico warn">' + I.volume + '</span><span>Sonnerie à la réception</span><span class="state">' + (getPrefs().sound ? 'Activée' : 'Désactivée') + '</span>' + I.chev + '</button><button class="rowlink" data-act="go" data-arg="sonnerie"><span class="rico warn">' + I.music + '</span><span>Choisir la sonnerie</span><span class="state">' + TONES[getPrefs().tone].label + '</span>' + I.chev + '</button></div>' + ('<div class="list" style="margin-top:12px"><button class="rowlink" data-act="togglenotif"><span class="rico warn">' + I.bell + '</span><span>Notifications quand l’appli est fermée</span><span class="state">' + (getPrefs().notif ? (getPrefs().push ? 'Activées' : 'En attente') : 'Désactivées') + '</span>' + I.chev + '</button></div>' + notifHintHTML()) + '<p class="hint">La sonnerie joue à chaque message ou demande reçus, tant que l’appli est ouverte (et vibre sur Android).</p></section>' +
       '<section><div class="section-title">Sauvegarde</div><div class="list"><button class="rowlink" data-act="go" data-arg="sauvegarde"><span class="rico">' + I.download + '</span><span class="row-text"><span class="row-title" style="white-space:normal">Sauvegarder mes contacts</span>' + (optionAcquise('sauvegarde') ? '<span class="row-sub"><span class="etat-ok">' + I.check + 'Activée et achetée</span></span>' : '') + '</span>' + tarifHTML('sauvegarde') + I.chev + '</button><button class="rowlink" data-act="go" data-arg="installer"><span class="rico">' + I.upload + '</span><span>Installer une sauvegarde</span>' + I.chev + '</button></div><p class="hint">' + (LS.get('lastBackup', 0) ? 'Dernière sauvegarde : ' + esc(new Date(LS.get('lastBackup', 0)).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })) : 'Pas encore de sauvegarde. Sans elle, vos contacts ne sont que dans ce navigateur.') + '</p></section>' +
-      '<section><div class="section-title">Sécurité</div><div class="list"><button class="rowlink danger" data-act="go" data-arg="supprimer"><span class="rico danger">' + I.trash + '</span><span>Supprimer mon identité</span>' + I.chev + '</button></div><p class="hint">Désinstaller l’appli efface votre identité, vos contacts et vos messages de cet appareil. Vos contacts ne sont pas prévenus. Pour les retrouver plus tard, gardez une sauvegarde. Pour les prévenir, supprimez d’abord votre identité avec « Garder mes contacts et supprimer ».</p></section>' + (idActif === 'b' ? '<section><div class="section-title">Liens et identité</div><div class="list"><button class="rowlink danger" data-act="go" data-arg="couper-liens"><span class="rico danger">' + I.unlink + '</span><span>Couper tous les liens</span>' + I.chev + '</button></div></section>' : '') +
+      '<section><div class="section-title">Sécurité</div><div class="list"><button class="rowlink danger" data-act="go" data-arg="supprimer"><span class="rico danger">' + I.trash + '</span><span>Supprimer mon identité</span>' + I.chev + '</button></div><p class="hint">Désinstaller l’appli efface votre identité, vos contacts et vos messages de cet appareil, sans prévenir vos contacts. Pour les prévenir, supprimez d’abord votre identité avec « Garder mes contacts et supprimer ».</p></section>' + (idActif === 'b' ? '<section><div class="section-title">Liens et identité</div><div class="list"><button class="rowlink danger" data-act="go" data-arg="couper-liens"><span class="rico danger">' + I.unlink + '</span><span>Couper tous les liens</span>' + I.chev + '</button></div></section>' : '') +
       '<p class="hint center" style="padding-top:8px">Version ' + APP_VERSION + ' · dernière synchronisation : ' + esc(LS.get('lastSync', 0) ? new Date(LS.get('lastSync', 0)).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'jamais') + ' · messages reçus : ' + LS.get('recus', 0) + '</p>' +
     '</div>';
   }
@@ -3228,9 +3228,9 @@ button.chip{cursor:pointer;font:inherit}
   function viewSupprimer() {
     return '<div class="screen">' + topbar({ back: 'identite', title: 'Supprimer mon identité' }) +
       '<div class="hero-icon danger">' + I.alert + '</div>' +
-      '<div><h1>Supprimer mon identité</h1><p class="lead" style="margin-top:8px">Vos messages sont effacés de cet appareil. Vous pouvez garder vos contacts : chacun reste en pause. Avec votre sauvegarde, vous reprenez le lien sans nouveau QR code, après que chacun a confirmé dans son appli, tant que la personne n’a pas supprimé la sienne.</p></div>' +
-      notice('info', 'Avec « Tout supprimer », chaque lien est coupé tout de suite, et les personnes concernées sont prévenues. Avec une sauvegarde faite avant, vous pourrez encore les reprendre, si chacune confirme.') +
-      '<p class="hint">Désinstaller l’appli ne prévient pas vos contacts. Pour les prévenir, supprimez d’abord votre identité ici.</p>' +
+      '<div><h1>Supprimer mon identité</h1><p class="lead" style="margin-top:8px">Dans les deux cas, vos messages sont effacés de cet appareil.</p></div>' +
+      notice('info', '« Garder mes contacts et supprimer » met chaque contact en pause. « Tout supprimer » coupe chaque lien tout de suite et prévient vos contacts.') +
+      '<p class="hint">Avec une sauvegarde faite avant, vous reprenez les liens sans nouveau QR code, si chacun confirme.</p>' +
       '<div class="dock stack"><button class="btn btn-primary" data-act="supprimerkeep">Garder mes contacts et supprimer</button><button class="btn btn-danger-solid" data-act="deleteme">Tout supprimer</button><button class="btn btn-secondary" data-act="go" data-arg="identite">Garder mon identité</button></div>' +
     '</div>';
   }
@@ -5706,9 +5706,9 @@ button.chip{cursor:pointer;font:inherit}
   // Dans l'enveloppe App Store, les notifications web ne sont pas disponibles : l'enveloppe ajoute « PliScelleApp » à son identifiant de navigateur.
   function enAppStore() { return /PliScelleApp/.test(navigator.userAgent); }
   function notifHintHTML() {
-    if (surIphone() && !standalone() && !enAppStore()) return '<p class="hint">Sur iPhone, ajoutez d’abord l’appli à l’écran d’accueil : Partager → Sur l’écran d’accueil. Ouvrez-la ensuite depuis cette icône pour activer les notifications.</p>';
+    if (surIphone() && !standalone() && !enAppStore()) return '<p class="hint">Sur iPhone, ajoutez l’appli à l’écran d’accueil (Partager → Sur l’écran d’accueil), puis ouvrez-la depuis cette icône pour activer les notifications.</p>';
     if (getPrefs().notif && !getPrefs().push) return '<p class="hint">L’envoi quand l’appli est fermée n’est pas encore prêt. Touchez la ligne « Notifications » pour réessayer.</p>';
-    return '<p class="hint">La notification affiche seulement « Une nouvelle activité vous attend. ». ' + (surIphone() ? 'Sur iPhone, elle passe par le service de notification d’Apple. ' : '') + 'Son : celui des notifications de votre téléphone, qui ne change pas avec la sonnerie de l’appli.</p>';
+    return '<p class="hint">La notification affiche seulement « Une nouvelle activité vous attend. » et joue le son des notifications de votre téléphone, pas celui de l’appli.</p>';
   }
   async function actToggleSound() {
     // Sur l’agent double : le réglage s’affiche, sans son et sans effet.

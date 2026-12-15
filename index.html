@@ -569,7 +569,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v192';
+  const APP_VERSION = 'v193';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -2217,8 +2217,10 @@ button.chip{cursor:pointer;font:inherit}
     try {
       const bytes = await blobBytes(v.blob);
       const key = await sharedKey(c.raw);
+      // Identifiant de cet envoi : le destinataire le renvoie dans son accusé de réception (« Pli Scellé reçu »).
+      const mid = rid(10);
       // L’enveloppe du volume voyage dans le même message chiffré : Léo voit la même vague (entiers de 0 à 100, un par 90 ms)
-      const body = await encryptFor(key, { mime: v.blob.type, once: S.once !== false, duree: dureeEnvoiPour(c), ts: Date.now(), dur: v.dur, en: (v.en || []).map((x) => Math.round(x * 100)), a: b64u(bytes) });
+      const body = await encryptFor(key, { mime: v.blob.type, once: S.once !== false, duree: dureeEnvoiPour(c), ts: Date.now(), dur: v.dur, en: (v.en || []).map((x) => Math.round(x * 100)), a: b64u(bytes), mid: mid });
       const n = Math.ceil(body.ct.length / VOICE_PART);
       const vid = rid(12);
       // Quatre morceaux à la fois : un vocal enregistré sur iPhone peut compter une soixantaine de morceaux.
@@ -2236,7 +2238,7 @@ button.chip{cursor:pointer;font:inherit}
       };
       await Promise.all([envoyer(), envoyer(), envoyer(), envoyer()]);
       const all = msgsAll();
-      all.push({ mid: rid(10), cid: cid, dir: 'out', kind: 'voice', dur: v.dur, state: 'sent', ts: Date.now(), once: S.once !== false });
+      all.push({ mid: mid, cid: cid, dir: 'out', kind: 'voice', dur: v.dur, state: 'sent', ts: Date.now(), once: S.once !== false });
       enregistrerMessages(all);
       marqueConversation(cid, Date.now());
       cancelVoice();
@@ -2265,12 +2267,13 @@ button.chip{cursor:pointer;font:inherit}
     all.push({ mid: m.vid, cid: c.cid, dir: 'in', kind: 'voice', dur: body.dur || 0, state: 'new', ts: body.ts || Date.now(), once: body.once !== false, duree: dureeValide(Number(body.duree)) });
     enregistrerMessages(all);
     marqueConversation(c.cid, body.ts || Date.now());
+    if (body.mid) envoyerRecu(c, body.mid);
     return true;
   }
   function msgVoiceHTML(m) {
     const d = m.dur ? ' · ' + m.dur + ' s' : '';
     const vignette = qrVignette(m.cid + ':' + m.ts);
-    if (m.dir === 'out') return '<div class="tile mine">' + vignette + '<span class="tt"><b>Message vocal envoyé</b><span class="hint">' + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + d + '</span></span></div>';
+    if (m.dir === 'out') return '<div class="tile mine">' + vignette + '<span class="tt"><b>' + (m.recu ? 'Pli Scellé reçu' : 'Message vocal envoyé') + '</b><span class="hint">' + (m.recu ? 'Message vocal · ' : '') + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + d + '</span></span></div>';
     if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread nuit') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + (m.seen ? '' : fondCarte(m.mid, true)) + vignette + '<span class="tt">' + (m.seen ? '<b>Message vocal à réécouter</b><span class="hint">Toucher pour réécouter' + d + '</span>' : '<b>Pli Scellé reçu</b><span class="hint">Message vocal · Toucher pour écouter' + d + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
     if (m.state === 'open') return '<div class="msg-ouvert"><div class="bubble">' + lecteurHTML(m.mid, m.dur) + '</div><div class="hors-bulle"><div class="bubble-timer">' + 'Reste ouvert pendant l’écoute, puis se referme ' + libelleDureeMessage(m) + ' après.' + '</div><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div></div>';
     return '<div class="tile read">' + qrVignette(m.cid + ':' + m.ts, 'faded') + '<span class="tt"><b>Message vocal lu</b><span class="hint">Le contenu a été effacé</span></span></div>';

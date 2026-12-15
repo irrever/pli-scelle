@@ -569,7 +569,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v194';
+  const APP_VERSION = 'v195';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -3196,7 +3196,8 @@ button.chip{cursor:pointer;font:inherit}
     // Le passage se fait par le geste du trait sur le QR de la carte. Ce bouton, invisible à l’écran, reste pour les lecteurs d’écran.
     const boutonBasculer = S.autre ? '<button type="button" data-act="basculer" class="visuellement-cache">Passer à l’autre identité</button>' : '';
     return '<div class="screen">' + topbar({ back: 'accueil', title: 'Mon identité' }) +
-      '<div class="id-card"><div class="id-top"><span>PLI SCELLÉ</span><span>IDENTITÉ</span></div><div class="id-body"><div class="id-main"><div class="id-label">Mon pseudo</div><div class="id-name">' + esc(S.me.pseudo) + '</div></div><div class="id-qr" aria-hidden="true"><div class="qr-build">' + qrDecorCells() + '</div></div></div><div class="id-foot">Ni numéro, ni e-mail. Ce pseudo permet seulement de vous écrire. Chiffré de bout en bout : seuls vous et votre correspondant peuvent ouvrir vos messages.</div>' + boutonBasculer + '</div>' +
+      '<div class="id-card"><div class="id-top"><span>PLI SCELLÉ</span><span>IDENTITÉ</span></div><div class="id-body"><div class="id-main"><div class="id-label">Mon pseudo</div><div class="id-name">' + esc(S.me.pseudo) + '</div></div><div class="id-qr" aria-hidden="true"><div class="qr-build">' + qrDecorCells() + '</div></div></div><div class="id-foot">Ni numéro, ni e-mail. Ce pseudo permet seulement de vous écrire.</div>' + boutonBasculer + '</div>' +
+      '<p class="hint center">Chiffré de bout en bout : seuls vous et votre correspondant peuvent ouvrir vos messages.</p>' +
       zoneEffacementHTML() +
       '<section><div class="section-title">Accès à l’appli</div><div class="list">' +
         (S.bioAvail ? '<button class="rowlink" data-act="go" data-arg="biometrie"><span class="rico">' + I.finger + '</span><span>Empreinte ou Face ID</span><span class="state">' + (LS.get('bio', null) ? 'Activé' : 'Désactivé') + '</span>' + I.chev + '</button>' : '') +
@@ -3313,7 +3314,8 @@ button.chip{cursor:pointer;font:inherit}
   function viewIdentitePrete() {
     return '<div class="screen">' +
       '<div><p class="eyebrow">Étape 2 sur 4</p><h1>Votre identité est prête</h1><p class="lead" style="margin-top:6px">Pli Scellé est une messagerie privée, sans compte ni numéro : vous reliez vos contacts un par un, puis vous écrivez.</p></div>' +
-      '<div class="id-card"><div class="id-top"><span>PLI SCELLÉ</span><span>IDENTITÉ</span></div><div class="id-body"><div class="id-main"><div class="id-label">Mon pseudo</div><div class="id-name">' + esc(S.me.pseudo) + '</div></div><div class="id-qr" aria-hidden="true"><div class="qr-build">' + qrDecorCells() + '</div></div></div><div class="id-foot">Ni numéro, ni e-mail. Ce pseudo permet seulement de vous écrire. Chiffré de bout en bout : seuls vous et votre correspondant peuvent ouvrir vos messages.</div></div>' +
+      '<div class="id-card"><div class="id-top"><span>PLI SCELLÉ</span><span>IDENTITÉ</span></div><div class="id-body"><div class="id-main"><div class="id-label">Mon pseudo</div><div class="id-name">' + esc(S.me.pseudo) + '</div></div><div class="id-qr" aria-hidden="true"><div class="qr-build">' + qrDecorCells() + '</div></div></div><div class="id-foot">Ni numéro, ni e-mail. Ce pseudo permet seulement de vous écrire.</div></div>' +
+      '<p class="hint center">Chiffré de bout en bout : seuls vous et votre correspondant peuvent ouvrir vos messages.</p>' +
       '<section class="card"><h2>Vos messages restent privés</h2><p class="hint">Pli Scellé chiffre vos messages pendant leur envoi : seuls vous et votre contact pouvez les lire. Une fois reçus, ils restent en clair sur cet appareil, jusqu’à leur effacement. Vos clés restent sur cet appareil, protégées par votre code secret, qui ne se récupère pas.</p></section>' +
       (S.bioAvail ? '<section class="card"><h2>Déverrouiller plus vite ?</h2><p class="hint">Face ID ou l’empreinte peuvent ouvrir l’appli à la place du code. Ce n’est qu’un raccourci : le visage ou l’empreinte restent dans le téléphone, dans sa zone sécurisée. Attention : quelqu’un qui vous oblige à présenter votre visage ou votre doigt peut ouvrir l’appli sans que le code d’urgence soit tapé.</p><button class="btn btn-secondary" data-act="go" data-arg="biometrie">Activer Face ID ou l’empreinte</button></section>' : '') +
       '<div class="dock stack" style="position:static"><button class="btn btn-primary" data-act="go" data-arg="reprendre">Continuer</button></div>' +
@@ -3698,9 +3700,10 @@ button.chip{cursor:pointer;font:inherit}
         '<div class="id-top"><span>PLI SCELLÉ</span><span>IDENTITÉ</span></div>' +
         '<div class="id-body"><div class="id-main"><div class="id-label">Mon pseudo</div><div class="id-name" id="demo-nom">' + esc(demoPremier()) + '</div></div>' +
         '<div class="id-qr" id="demo-qr" aria-hidden="true"><div class="qr-build">' + qrDecorCells() + '</div></div></div>' +
-        '<div class="id-foot">Ni numéro, ni e-mail. Ce pseudo permet seulement de vous écrire. Chiffré de bout en bout : seuls vous et votre correspondant peuvent ouvrir vos messages.</div>' +
+        '<div class="id-foot">Ni numéro, ni e-mail. Ce pseudo permet seulement de vous écrire.</div>' +
         '<div class="demo-marques" id="demo-marques"></div><div class="demo-barre"><i id="demo-barre"></i></div>' +
       '</div>' +
+      '<p class="hint center">Chiffré de bout en bout : seuls vous et votre correspondant peuvent ouvrir vos messages.</p>' +
       '<div id="demo-message"></div>' +
       '<div class="stack"><button class="btn btn-secondary" data-act="demo-exemple">Voir l’exemple</button></div>' +
     '</section>';
@@ -3734,7 +3737,8 @@ button.chip{cursor:pointer;font:inherit}
     const resultat = S.essaiReussi ? notice('ok', 'Le geste est reconnu. Sur la carte, il fait basculer d’identité.') : (S.essaiEchec ? notice('info', 'Pas encore : il faut relier trois des quatre coins, d’un trait continu, en moins de 2 secondes.') : '');
     return '<div class="screen">' + topbar({ back: 'seconde-prete', title: 'Essayer le geste' }) +
       '<div><h1>Essayez le geste</h1><p class="lead" style="margin-top:6px">Relie trois des quatre coins du QR code de la carte, d’un trait continu, en moins de 2 secondes, dans n’importe quel sens. Le trait est vert si le geste est reconnu, rouge sinon. Rien ne bascule ici.</p></div>' +
-      '<div class="id-card"><div class="id-top"><span>PLI SCELLÉ</span><span>IDENTITÉ</span></div><div class="id-body"><div class="id-main"><div class="id-label">Mon pseudo</div><div class="id-name">' + esc(S.me ? S.me.pseudo : '') + '</div></div><div class="id-qr essai-qr" aria-hidden="true"><div class="qr-build">' + qrDecorCells() + '</div></div></div><div class="id-foot">Ni numéro, ni e-mail. Ce pseudo permet seulement de vous écrire. Chiffré de bout en bout : seuls vous et votre correspondant peuvent ouvrir vos messages.</div></div>' +
+      '<div class="id-card"><div class="id-top"><span>PLI SCELLÉ</span><span>IDENTITÉ</span></div><div class="id-body"><div class="id-main"><div class="id-label">Mon pseudo</div><div class="id-name">' + esc(S.me ? S.me.pseudo : '') + '</div></div><div class="id-qr essai-qr" aria-hidden="true"><div class="qr-build">' + qrDecorCells() + '</div></div></div><div class="id-foot">Ni numéro, ni e-mail. Ce pseudo permet seulement de vous écrire.</div></div>' +
+      '<p class="hint center">Chiffré de bout en bout : seuls vous et votre correspondant peuvent ouvrir vos messages.</p>' +
       '<div id="essai-resultat">' + resultat + '</div>' +
       '<div class="dock stack" style="position:static"><button class="btn btn-primary" data-act="go" data-arg="seconde-prete">Revoir l’explication</button></div>' +
     '</div>';

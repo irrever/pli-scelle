@@ -244,6 +244,10 @@ button.word{color:var(--ink);font:inherit;font-weight:600;text-align:left;width:
 /* photo en aperçu, petite dans le fil */
 .bulle-photo{display:flex;flex-direction:column;gap:6px;padding:6px;cursor:pointer}
 .photo-petite{display:block;width:min(220px,60vw);max-height:260px;object-fit:cover;border-radius:12px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.video-cadre{position:relative;display:block;width:min(220px,60vw)}
+.video-cadre .photo-petite{width:100%}
+.video-marque{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(11,26,44,.72);pointer-events:none}
+.video-marque::after{content:"";position:absolute;left:20px;top:15px;border-style:solid;border-width:11px 0 11px 17px;border-color:transparent transparent transparent #fff}
 .enregistrer{align-self:flex-start;height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--accent);background:#fff;color:var(--accent);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 /* volet des messages et cloche de la barre */
 .cloche-zone{display:inline-flex}
@@ -579,7 +583,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v202';
+  const APP_VERSION = 'v203';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -943,6 +947,8 @@ button.chip{cursor:pointer;font:inherit}
   }
   // Une photo reçue, avec ou sans aperçu, n’est jamais en lecture multiple : elle se termine à son temps écoulé, ou quand son agrandissement est refermé.
   const estPhoto = (m) => !!(m && m.kind === 'fichier' && m.dir === 'in' && m.fichier && m.fichier.genre === 'photo');
+  // Photo ou vidéo reçue : même parcours (aperçu petit dans le fil, agrandi d’un toucher, enregistrement si l’expéditeur l’autorise).
+  const estVisuel = (m) => !!(m && m.kind === 'fichier' && m.dir === 'in' && m.fichier && (m.fichier.genre === 'photo' || m.fichier.genre === 'video'));
   // Ce qui a terminé une photo en aperçu, tel qu’il est dit sur sa tuile.
   const FIN_APERCU = {
     temps: 'Aperçu terminé : son temps est écoulé. Elle a été effacée du relais.',
@@ -966,12 +972,12 @@ button.chip{cursor:pointer;font:inherit}
     const maintenant = Date.now();
     // Photo interrompue : la page a été rechargée (ou l’appareil a libéré sa mémoire), et son image n’est plus là.
     // Elle n’est pas terminée pour autant : elle se revoit d’un toucher, tant que son temps court. reprise === false tant qu’elle n’a pas été revue.
-    for (const m of all) if (estPhoto(m) && m.state === 'open' && !photosOuvertes[m.mid] && S.apercuEnCours !== m.mid && m.reprise !== false) { m.reprise = false; ch = true; }
+    for (const m of all) if (estVisuel(m) && m.state === 'open' && !photosOuvertes[m.mid] && S.apercuEnCours !== m.mid && m.reprise !== false) { m.reprise = false; ch = true; }
     // Fin : temps écoulé, ou photo agrandie puis interrompue (son agrandissement a déjà été vu, il ne se refait pas).
-    const finPhotos = all.filter((m) => estPhoto(m) && m.state === 'open' && (maintenant > (m.until || 0) || (m.agrandie && !photosOuvertes[m.mid])));
+    const finPhotos = all.filter((m) => estVisuel(m) && m.state === 'open' && (maintenant > (m.until || 0) || (m.agrandie && !photosOuvertes[m.mid])));
     for (const m of finPhotos) { m.fin = m.reprise === false ? 'interrompue' : 'temps'; m.state = 'gone'; m.goneAt = maintenant; m.vu = true; m.until = 0; ch = true; }
     // Un vocal en train d’être écouté va jusqu’au bout de son écoute : il ne se coupe pas au milieu
-    for (const m of all) if (m.state === 'open' && Date.now() > (m.until || 0) && !estPhoto(m) && !voixEnEcoute(m.mid)) { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); ch = true; }
+    for (const m of all) if (m.state === 'open' && Date.now() > (m.until || 0) && !estVisuel(m) && !voixEnEcoute(m.mid)) { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); ch = true; }
     // Lecture multiple : le message à relire disparaît à la fin de son temps, même s’il est refermé.
     for (const m of all) if (m.state === 'new' && m.seen && m.once === false && m.dir === 'in' && m.kind !== 'fichier' && !estPhoto(m) && Date.now() > (m.until || 0)) { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); ch = true; }
     // Photo ou document reçu et jamais téléchargé : il disparaît de la liste au bout de 48 heures (le relais l’efface aussi).
@@ -3021,13 +3027,15 @@ button.chip{cursor:pointer;font:inherit}
     if (t.indexOf('text/') === 0 || /\.(txt|md|csv|json)$/.test(n)) return 'texte';
     return null;
   }
+  // Ce qui peut partir en aperçu seulement : photos, vidéos, et documents que l’aperçu sait montrer.
+  const peutApercu = (genre, nom, type) => genre === 'photo' || genre === 'video' || (genre === 'document' && !!typeApercu(nom, type));
   // Titre d’une tuile de fichier envoyé ou téléchargé : « Photo envoyée », « Document téléchargé »… La réception a son titre propre, « Pli Scellé reçu ».
   function titreFichier(genre, etat) {
     const mots = genre === 'document' ? ['Document', 'envoyé', 'téléchargé'] : [genre === 'video' ? 'Vidéo' : 'Photo', 'envoyée', 'téléchargée'];
     return mots[0] + ' ' + mots[{ envoye: 1, telecharge: 2 }[etat]];
   }
   function attachChipsHTML() {
-    return (S.attach || []).map((a, i) => '<span class="attach-chip"><span>' + esc(a.label) + '</span>' + (a.file && (a.kind === 'photo' || (a.kind === 'document' && typeApercu(a.file.name, a.file.type))) ? '<button type="button" class="chip-opt" data-act="togglefichier" data-arg="' + i + '">' + (a.apercu ? 'Aperçu seul' : 'Téléchargeable') + '</button>' : '') + '<button type="button" data-act="rmattach" data-arg="' + i + '" aria-label="Retirer">×</button></span>').join('') + (S.envoiProg ? '<span id="fenvoi" class="hint">' + esc(S.envoiProg) + '</span>' : '');
+    return (S.attach || []).map((a, i) => '<span class="attach-chip"><span>' + esc(a.label) + '</span>' + (a.file && peutApercu(a.kind, a.file.name, a.file.type) ? '<button type="button" class="chip-opt" data-act="togglefichier" data-arg="' + i + '">' + (a.apercu ? 'Aperçu seul' : 'Téléchargeable') + '</button>' : '') + '<button type="button" data-act="rmattach" data-arg="' + i + '" aria-label="Retirer">×</button></span>').join('') + (S.envoiProg ? '<span id="fenvoi" class="hint">' + esc(S.envoiProg) + '</span>' : '');
   }
   function renderAttach() {
     const row = $('#attachRow');
@@ -4535,10 +4543,10 @@ button.chip{cursor:pointer;font:inherit}
         const nom = p.file.name.slice(0, 120);
         const type = (p.file.type || '').slice(0, 100);
         const midFichier = rid(10);   // identifiant de l’envoi : le destinataire le renvoie dans son accusé de réception
-        const meta = await encryptFor(key, { id: envoi.id, nom: nom, type: type, taille: p.file.size, total: envoi.total, genre: p.kind, apercu: (p.kind === 'photo' || (p.kind === 'document' && typeApercu(p.file.name, p.file.type))) && p.apercu === true, duree: dureeEnvoiPour(c), ts: envoi.debut, mid: midFichier });
+        const meta = await encryptFor(key, { id: envoi.id, nom: nom, type: type, taille: p.file.size, total: envoi.total, genre: p.kind, apercu: peutApercu(p.kind, p.file.name, p.file.type) && p.apercu === true, duree: dureeEnvoiPour(c), ts: envoi.debut, mid: midFichier });
         await S.db.collection('box').add({ to: await mailboxOf(c.raw), from: S.me.raw, kind: 'fichier', ts: Date.now(), iv: meta.iv, ct: meta.ct });
         const all = msgsAll();
-        all.push({ mid: midFichier, cid: cid, dir: 'out', kind: 'fichier', fichier: { nom: nom, type: type, taille: p.file.size, genre: p.kind, apercu: (p.kind === 'photo' || (p.kind === 'document' && typeApercu(p.file.name, p.file.type))) && p.apercu === true }, state: 'sent', ts: Date.now(), once: false });
+        all.push({ mid: midFichier, cid: cid, dir: 'out', kind: 'fichier', fichier: { nom: nom, type: type, taille: p.file.size, genre: p.kind, apercu: peutApercu(p.kind, p.file.name, p.file.type) && p.apercu === true }, state: 'sent', ts: Date.now(), once: false });
         enregistrerMessages(all);
         S.attach = (S.attach || []).filter((a) => a !== p);
         S.envoiProg = '';
@@ -4632,7 +4640,7 @@ button.chip{cursor:pointer;font:inherit}
     const taille = Number(body.taille);
     if (id.length < 16 || id.length > 64 || !(total >= 1 && total <= 400) || !(taille >= 0 && taille <= max)) return false;
     const all = msgsAll();
-    all.push({ mid: docId, cid: c.cid, dir: 'in', kind: 'fichier', fichier: { id: id, nom: String(body.nom || 'fichier').slice(0, 120), type: String(body.type || '').slice(0, 100), taille: taille, total: total, genre: genre, apercu: (genre === 'photo' || (genre === 'document' && typeApercu(String(body.nom || ''), String(body.type || '')))) && body.apercu === true }, state: 'new', ts: body.ts || Date.now(), once: false, duree: dureeValide(Number(body.duree)) });
+    all.push({ mid: docId, cid: c.cid, dir: 'in', kind: 'fichier', fichier: { id: id, nom: String(body.nom || 'fichier').slice(0, 120), type: String(body.type || '').slice(0, 100), taille: taille, total: total, genre: genre, apercu: peutApercu(genre, String(body.nom || ''), String(body.type || '')) && body.apercu === true }, state: 'new', ts: body.ts || Date.now(), once: false, duree: dureeValide(Number(body.duree)) });
     enregistrerMessages(all);
     marqueConversation(c.cid, body.ts || Date.now());
     if (body.mid) envoyerRecu(c, body.mid);
@@ -4644,9 +4652,10 @@ button.chip{cursor:pointer;font:inherit}
   }
   // Tuile d’un fichier : la consigne reste jusqu’au téléchargement ; ensuite la tuile dit qu’il a été effacé.
   function msgFichierHTML(m) {
-    if (estPhoto(m) && m.state === 'open') return photoBulleHTML(m);
+    if (estVisuel(m) && m.state === 'open') return photoBulleHTML(m);
     const f = m.fichier || {};
     const doc = f.genre === 'document';
+    const visuelMot = f.genre === 'video' ? 'Vidéo' : 'Photo';
     // Comme une bulle de message : le QR code de la marque remplace le pictogramme du fichier. Fané quand la tuile n’offre plus rien.
     const ico = qrVignette(m.mid);
     const icoFane = qrVignette(m.mid, 'faded');
@@ -4655,12 +4664,12 @@ button.chip{cursor:pointer;font:inherit}
     const genreMot = doc ? 'Document' : f.genre === 'video' ? 'Vidéo' : 'Photo';
     const detailRecu = '<span class="fichier-ligne"><span class="fichier-nom">' + genreMot + ' · ' + esc(f.nom || '') + '</span><span class="fichier-taille"> · ' + tailleFichier(f.taille) + '</span></span>';
     if (m.dir === 'out') return '<div class="tile mine">' + ico + '<span class="tt"><b>' + (m.recu ? 'Pli Scellé reçu' : titreFichier(f.genre, 'envoye')) + '</b><span class="hint">' + (m.recu ? detailRecu : detail) + (f.apercu ? ' · aperçu seulement, effacée à l’ouverture' : ' · téléchargé une fois, puis effacé') + '</span></span></div>';
-    if (m.state === 'new' && f.genre === 'photo') return carteNonLue('voirfichier', m.mid, false, ico + '<span class="tt"><b>Pli Scellé reçu</b><span class="hint">' + detailRecu + '</span><span class="hint">' + (f.apercu ? 'Aperçu seulement : vous pouvez la voir, pas la télécharger.' : 'Vous pouvez la voir, puis l’enregistrer dans Photos.') + '</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span>');
+    if (m.state === 'new' && (f.genre === 'photo' || f.genre === 'video')) return carteNonLue('voirfichier', m.mid, false, ico + '<span class="tt"><b>Pli Scellé reçu</b><span class="hint">' + detailRecu + '</span><span class="hint">' + (f.apercu ? 'Aperçu seulement : vous pouvez la voir, pas la télécharger.' : 'Vous pouvez la voir, puis l’enregistrer dans Photos.') + '</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span>');
     if (m.state === 'new' && f.apercu) return carteNonLue('voirfichier', m.mid, false, ico + '<span class="tt"><b>Pli Scellé reçu</b><span class="hint">' + detailRecu + '</span><span class="hint">Aperçu seulement : vous pouvez la voir, pas la télécharger.</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span>');
     if (m.state === 'new') return carteNonLue('telechargerfichier', m.mid, false, ico + '<span class="tt"><b>Pli Scellé reçu</b><span class="hint">' + detailRecu + '</span><span class="hint">Téléchargez-le : il est effacé du relais une fois enregistré.</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.telechargement === m.mid ? 'Téléchargement…' : 'Télécharger') + '</span><span class="nouveau">Nouveau</span></span>');
-    if (m.expire) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + (doc ? 'Document expiré' : 'Photo expirée') + '</b><span class="hint">Non téléchargé dans les 48 heures : il a été effacé</span></span></div>';
-    if (m.enregistree) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + (doc ? 'Document enregistré' : 'Photo enregistrée') + '</b><span class="hint">' + (doc ? 'Enregistré' : 'Enregistrée') + ' sur ce téléphone.</span></span></div>';
-    if (m.vu) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + (m.fin === 'interrompue' ? 'Photo interrompue' : 'Photo vue') + '</b><span class="hint">' + (FIN_APERCU[m.fin] || 'Aperçu terminé : elle a été effacée du relais') + '</span></span></div>';
+    if (m.expire) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + (doc ? 'Document expiré' : visuelMot + ' expirée') + '</b><span class="hint">Non téléchargé dans les 48 heures : il a été effacé</span></span></div>';
+    if (m.enregistree) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + (doc ? 'Document enregistré' : visuelMot + ' enregistrée') + '</b><span class="hint">' + (doc ? 'Enregistré' : 'Enregistrée') + ' sur ce téléphone.</span></span></div>';
+    if (m.vu) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + (m.fin === 'interrompue' ? visuelMot + ' interrompue' : visuelMot + ' vue') + '</b><span class="hint">' + (FIN_APERCU[m.fin] || 'Aperçu terminé : elle a été effacée du relais') + '</span></span></div>';
     return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + titreFichier(f.genre, 'telecharge') + '</b><span class="hint">Effacé du relais après le téléchargement</span></span></div>';
   }
   // Téléchargement : les morceaux sont déchiffrés sur ce téléphone, le fichier est enregistré, puis effacé du relais.
@@ -4741,7 +4750,7 @@ button.chip{cursor:pointer;font:inherit}
       lus++;
       if (surMorceau) surMorceau(lus);
     });
-    return new Blob(morceaux, { type: f.type || (estPhoto(m) ? 'image/jpeg' : 'application/octet-stream') });
+    return new Blob(morceaux, { type: f.type || (estVisuel(m) ? (f.genre === 'video' ? 'video/mp4' : 'image/jpeg') : 'application/octet-stream') });
   }
   // Aperçu seulement : la photo s’affiche dans une fenêtre, sans lien de téléchargement. À la fermeture, elle est effacée du relais.
   // Photo affichée : l’image à l’écran est une copie d’au plus 2048 px de côté. Une photo de 12 Mpx décodée occupe environ 50 Mo en mémoire,
@@ -4769,14 +4778,54 @@ button.chip{cursor:pointer;font:inherit}
       URL.revokeObjectURL(url);
     }
   }
+  // Vidéo en aperçu : sa première image sert de visuel dans le fil. Si le téléphone ne la lit pas, un visuel neutre la remplace.
+  async function copieApercuVideo(contenu) {
+    const url = URL.createObjectURL(contenu);
+    const lecteur = document.createElement('video');
+    lecteur.muted = true; lecteur.playsInline = true; lecteur.preload = 'auto';
+    let c = null;
+    try {
+      await new Promise((resolve, reject) => {
+        const delai = setTimeout(() => reject(new Error('délai')), 8000);
+        lecteur.onloadeddata = () => { clearTimeout(delai); resolve(); };
+        lecteur.onerror = () => { clearTimeout(delai); reject(new Error('lecture')); };
+        lecteur.src = url;
+      });
+      if (!lecteur.videoWidth || !lecteur.videoHeight) throw new Error('dimensions');
+      const k = Math.min(1, APERCU_COTE_MAX / Math.max(lecteur.videoWidth, lecteur.videoHeight));
+      c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(lecteur.videoWidth * k));
+      c.height = Math.max(1, Math.round(lecteur.videoHeight * k));
+      c.getContext('2d').drawImage(lecteur, 0, 0, c.width, c.height);
+      const image = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.9));
+      return image || visuelVideoNeutre();
+    } catch (e) {
+      return visuelVideoNeutre();
+    } finally {
+      lecteur.removeAttribute('src'); lecteur.load();
+      if (c) { c.width = 1; c.height = 1; }
+      URL.revokeObjectURL(url);
+    }
+  }
+  // Visuel de repli pour une vidéo dont la première image ne se lit pas : fond bleu nuit et triangle de lecture, couleurs de la marque.
+  function visuelVideoNeutre() {
+    const c = document.createElement('canvas');
+    c.width = 640; c.height = 360;
+    const g = c.getContext('2d');
+    g.fillStyle = '#0B1A2C'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#9FD8C9'; g.beginPath(); g.moveTo(262, 120); g.lineTo(262, 240); g.lineTo(378, 180); g.closePath(); g.fill();
+    return new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.9));
+  }
   // Photo en aperçu : elle apparaît petite dans le fil, avec le même temps qu’un message. Un toucher l’agrandit, une seule fois.
   // Elle se termine à la fin de son temps, ou quand son agrandissement est refermé ; elle est alors effacée du relais.
   // Si la page a été rechargée, son image n’est plus là : elle se revoit d’un toucher, avec le temps qui reste (photoInterrompueHTML).
   function photoBulleHTML(m) {
     const url = photosOuvertes[m.mid];
     if (!url) return photoInterrompueHTML(m);
-    return '<div class="msg-ouvert"><div class="bubble bubble-ouvert bulle-photo" role="button" tabindex="0" data-act="agrandirphoto" data-arg="' + esc(m.mid) + '">' +
-      '<img class="photo-petite" alt="Photo en aperçu" draggable="false" src="' + esc(url) + '">' +
+    const video = !!(m.fichier && m.fichier.genre === 'video');
+    const image = '<img class="photo-petite" alt="' + (video ? 'Vidéo en aperçu' : 'Photo en aperçu') + '" draggable="false" src="' + esc(url) + '">';
+    return '<div class="msg-ouvert"><div class="bubble bubble-ouvert bulle-photo' + (video ? ' bulle-video' : '') + '" role="button" tabindex="0" data-act="agrandirphoto" data-arg="' + esc(m.mid) + '">' +
+      (video ? '<span class="video-cadre">' + image + '<span class="video-marque" aria-hidden="true"></span></span>' : image) +
       (m.fichier && m.fichier.apercu ? '' : '<button type="button" class="enregistrer" data-act="enregistrerphoto" data-arg="' + esc(m.mid) + '">Enregistrer dans Photos</button>') +
     '</div><div class="hors-bulle"><span class="bubble-timer" data-until="' + esc(m.until) + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span></div></div>';
   }
@@ -4820,7 +4869,7 @@ button.chip{cursor:pointer;font:inherit}
   async function actOuvrirPhoto(mid) {
     if (S.telechargement || S.apercuEnCours) return;
     const m = msgsAll().find((x) => x.mid === mid);
-    if (!m || m.state !== 'new' || !estPhoto(m)) return;
+    if (!m || m.state !== 'new' || !estVisuel(m)) return;
     const c = contacts().find((x) => x.cid === m.cid);
     if (!c) return;
     if (Date.now() - (m.ts || 0) > FICHIER_DUREE_MS) { modifierMessage(mid, (x) => { x.state = 'gone'; x.goneAt = Date.now(); x.expire = true; }); return render(); }
@@ -4833,7 +4882,7 @@ button.chip{cursor:pointer;font:inherit}
       else flashNow({ t: 'Ouverture impossible. Vérifiez la connexion, puis réessayez.', ok: false });
       return render();
     }
-    const affichee = await copieApercu(contenu);   // avant de libérer l’état : pendant la copie, la photo reste « Ouverture… »
+    const affichee = await (m.fichier.genre === 'video' ? copieApercuVideo(contenu) : copieApercu(contenu));   // avant de libérer l’état : pendant la copie, la photo reste « Ouverture… »
     S.apercuEnCours = null;
     photosBlobs[mid] = contenu;   // gardée pour « Enregistrer dans Photos », qui doit s’ouvrir dans le toucher
     photosOuvertes[mid] = URL.createObjectURL(affichee);
@@ -4844,7 +4893,7 @@ button.chip{cursor:pointer;font:inherit}
   async function actReprendrePhoto(mid) {
     if (S.telechargement || S.apercuEnCours) return;
     const m = msgsAll().find((x) => x.mid === mid);
-    if (!m || m.state !== 'open' || !estPhoto(m) || m.agrandie || photosOuvertes[mid] || Date.now() > (m.until || 0)) return;
+    if (!m || m.state !== 'open' || !estVisuel(m) || m.agrandie || photosOuvertes[mid] || Date.now() > (m.until || 0)) return;
     const c = contacts().find((x) => x.cid === m.cid);
     if (!c) return;
     S.apercuEnCours = mid;
@@ -4859,7 +4908,7 @@ button.chip{cursor:pointer;font:inherit}
       } else flashNow({ t: 'Ouverture impossible. Vérifiez la connexion, puis réessayez.', ok: false });
       return render();
     }
-    const affichee = await copieApercu(contenu);   // avant de libérer l’état : sinon l’aperçu, sans état en cours, passerait pour interrompu
+    const affichee = await (m.fichier.genre === 'video' ? copieApercuVideo(contenu) : copieApercu(contenu));   // avant de libérer l’état : sinon l’aperçu, sans état en cours, passerait pour interrompu
     S.apercuEnCours = null;
     // Finie pendant le chargement, son temps étant passé : on ne la montre plus.
     const apres = msgsAll().find((x) => x.mid === mid);
@@ -4874,7 +4923,7 @@ button.chip{cursor:pointer;font:inherit}
   function actEnregistrerPhoto(mid) {
     const m = msgsAll().find((x) => x.mid === mid);
     const contenu = photosBlobs[mid];
-    if (!m || !contenu || m.state !== 'open' || !estPhoto(m) || m.fichier.apercu) return;
+    if (!m || !contenu || m.state !== 'open' || !estVisuel(m) || m.fichier.apercu) return;
     let partage;
     try { partage = enregistrerRecu(contenu, m.fichier.nom, m.fichier.type); } catch (e) { partage = Promise.reject(e); }
     return partage.then((enregistree) => {
@@ -4898,17 +4947,28 @@ button.chip{cursor:pointer;font:inherit}
     fond.className = 'apercu-fond';
     // Photo que l’expéditeur autorise à enregistrer : le bouton d’enregistrement est aussi ici. Sinon, aperçu seulement.
     const enregistrable = !!(m.fichier && !m.fichier.apercu);
-    fond.innerHTML = '<img class="apercu-img" alt="Photo en aperçu" draggable="false" src="' + esc(url) + '">' +
+    const video = !!(m.fichier && m.fichier.genre === 'video');
+    const mot = video ? 'cette vidéo' : 'cette photo';
+    // Vidéo : elle se lit ici, avec ses commandes. Un toucher sur la vidéo ne la referme pas : seul « Fermer » le fait.
+    const urlVideo = video && photosBlobs[mid] ? URL.createObjectURL(photosBlobs[mid]) : null;
+    fond.innerHTML = (video
+        ? '<video class="apercu-img" controls playsinline preload="auto" src="' + esc(urlVideo || '') + '"></video>'
+        : '<img class="apercu-img" alt="Photo en aperçu" draggable="false" src="' + esc(url) + '">') +
       (enregistrable
         ? '<p class="apercu-note">Vous pouvez l’enregistrer dans Photos. Elle sera effacée à la fermeture.</p>' +
           '<button type="button" class="btn btn-primary apercu-enregistrer" data-act="enregistrerphoto" data-arg="' + esc(mid) + '">Enregistrer dans Photos</button>' +
           '<button type="button" class="btn btn-discret apercu-fermer">Fermer</button>'
-        : '<p class="apercu-note">Aperçu seulement : cette photo ne se télécharge pas. Elle sera effacée à la fermeture.</p>' +
+        : '<p class="apercu-note">Aperçu seulement : ' + mot + ' ne se télécharge pas. Elle sera effacée à la fermeture.</p>' +
           '<button type="button" class="btn btn-primary apercu-fermer">Fermer</button>');
     fond.addEventListener('contextmenu', (e) => e.preventDefault());
-    const fermer = () => { fond.remove(); terminerPhoto(mid); };
+    const fermer = () => { fond.remove(); if (urlVideo) URL.revokeObjectURL(urlVideo); terminerPhoto(mid); };
     fond.querySelector('.apercu-fermer').addEventListener('click', fermer);
-    fond.querySelector('.apercu-img').addEventListener('click', fermer);
+    if (video) {
+      // Lecture impossible sur ce téléphone : la note le dit, au lieu d’une vidéo noire.
+      fond.querySelector('video').addEventListener('error', () => { const note = fond.querySelector('.apercu-note'); if (note) note.textContent = 'Lecture impossible sur ce téléphone.'; });
+    } else {
+      fond.querySelector('.apercu-img').addEventListener('click', fermer);
+    }
     document.body.appendChild(fond);
   }
   async function actVoirFichier(mid) {
@@ -5008,7 +5068,7 @@ button.chip{cursor:pointer;font:inherit}
   function actFermerMessage(mid) {
     const all = msgsAll();
     const m = all.find((x) => x.mid === mid);
-    if (m && m.state === 'open' && !estPhoto(m)) {   // une photo se ferme avec son agrandissement
+    if (m && m.state === 'open' && !estVisuel(m)) {   // une photo se ferme avec son agrandissement
       if (m.once === false) { m.state = 'new'; }   // lecture multiple : refermé, il reste à relire jusqu’à sa disparition (l’échéance ne change pas)
       else { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); }
       enregistrerMessages(all);
@@ -5260,7 +5320,7 @@ button.chip{cursor:pointer;font:inherit}
     send: actSend,
     reveal: actReveal,
     telechargerfichier: (mid) => actTelechargerFichier(mid),
-    voirfichier: (mid) => { const m = msgsAll().find((x) => x.mid === mid); return estPhoto(m) ? actOuvrirPhoto(mid) : actVoirFichier(mid); },
+    voirfichier: (mid) => { const m = msgsAll().find((x) => x.mid === mid); return estVisuel(m) ? actOuvrirPhoto(mid) : actVoirFichier(mid); },
     agrandirphoto: (mid) => actAgrandirPhoto(mid),
     reprendrephoto: (mid) => actReprendrePhoto(mid),
     enregistrerphoto: (mid) => actEnregistrerPhoto(mid),
@@ -5384,7 +5444,7 @@ button.chip{cursor:pointer;font:inherit}
     S.attach = S.attach || [];
     let trop = 0, enTrop = 0, lourde = '';
     for (const choisi of choisis) {
-      // La caméra prend aussi les vidéos : une vidéo part comme un fichier téléchargeable (sans aperçu), jusqu’à 25 Mo.
+      // La caméra prend aussi les vidéos : une vidéo se choisit comme une photo (aperçu seul ou téléchargeable), jusqu’à 25 Mo.
       const estVideo = t.id === 'pickCamera' && (String(choisi.type || '').indexOf('video/') === 0 || /\.(mov|mp4|m4v)$/i.test(choisi.name || ''));
       const grand = estVideo || estDoc;
       if (choisi.size > (grand ? FICHIER_DOC_MAX : FICHIER_PHOTO_MAX)) { trop++; lourde = estVideo ? 'Vidéo trop lourde : 25 Mo au plus.' : estDoc ? 'Document trop lourd : 25 Mo au plus.' : 'Photo trop lourde : 15 Mo au plus.'; continue; }

@@ -579,7 +579,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v200';
+  const APP_VERSION = 'v201';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -958,7 +958,8 @@ button.chip{cursor:pointer;font:inherit}
     // Fin : temps écoulé, ou photo agrandie puis interrompue (son agrandissement a déjà été vu, il ne se refait pas).
     const finPhotos = all.filter((m) => estPhoto(m) && m.state === 'open' && (maintenant > (m.until || 0) || (m.agrandie && !photosOuvertes[m.mid])));
     for (const m of finPhotos) { m.fin = m.reprise === false ? 'interrompue' : 'temps'; m.state = 'gone'; m.goneAt = maintenant; m.vu = true; m.until = 0; ch = true; }
-    for (const m of all) if (m.state === 'open' && Date.now() > (m.until || 0) && !estPhoto(m)) { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); ch = true; }
+    // Un vocal en train d’être écouté va jusqu’au bout de son écoute : il ne se coupe pas au milieu
+    for (const m of all) if (m.state === 'open' && Date.now() > (m.until || 0) && !estPhoto(m) && !voixEnEcoute(m.mid)) { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); ch = true; }
     // Lecture multiple : le message à relire disparaît à la fin de son temps, même s’il est refermé.
     for (const m of all) if (m.state === 'new' && m.seen && m.once === false && m.dir === 'in' && m.kind !== 'fichier' && !estPhoto(m) && Date.now() > (m.until || 0)) { m.state = 'gone'; m.goneAt = Date.now(); m.text = ''; if (m.kind === 'voice') vdel('audio', m.mid).catch(() => {}); ch = true; }
     // Photo ou document reçu et jamais téléchargé : il disparaît de la liste au bout de 48 heures (le relais l’efface aussi).
@@ -1896,15 +1897,24 @@ button.chip{cursor:pointer;font:inherit}
     return new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(new Uint8Array(fr.result)); fr.onerror = () => reject(fr.error); fr.readAsArrayBuffer(b); });
   }
   // Pas de redessin pendant une écoute : la lecture ne s’interrompt pas.
-  // Un vocal qui se joue ne se ferme pas : son délai repart à chaque seconde d’écoute, puis court après la fin.
+  // Un vocal qui se joue ne se ferme pas. Pendant sa première écoute, son délai repart à chaque seconde, puis court après la fin.
+  // Une fois cette première écoute arrêtée (figerDelaiVocal), les écoutes suivantes ne le prolongent plus : il ne dure pas éternellement.
   function keepVoiceOpen(mid) {
     const all = msgsAll();
     const m = all.find((x) => x.mid === mid);
-    if (m && m.state === 'open') {
+    if (m && m.state === 'open' && !m.figeEcoute) {
       m.until = Date.now() + dureeDeMessage(m); enregistrerMessages(all);
       // Le compte affiché suit ce délai gardé : après la pause, il repart de la bonne valeur
       document.querySelectorAll('[data-until][data-vocal]').forEach((el) => { if (el.dataset.vocal === mid) el.dataset.until = String(m.until); });
     }
+  }
+  // Première pause ou fin d’écoute : le délai court à partir de là, et ne se prolonge plus.
+  function figerDelaiVocal(mid) {
+    const all = msgsAll();
+    const m = all.find((x) => x.mid === mid);
+    if (!m || m.state !== 'open' || m.figeEcoute) return;
+    m.figeEcoute = true; enregistrerMessages(all);
+    document.querySelectorAll('[data-until][data-vocal]').forEach((el) => { if (el.dataset.vocal === mid) el.dataset.ecoute = ''; });
   }
   function voicePlaying() { return Array.from(document.querySelectorAll('audio[data-voice]')).some((a) => !a.paused && !a.ended); }
   function voixEnEcoute(mid) { const a = audioVocal(mid); return !!a && !a.paused && !a.ended; }
@@ -2294,7 +2304,7 @@ button.chip{cursor:pointer;font:inherit}
     const vignette = qrVignette(m.cid + ':' + m.ts);
     if (m.dir === 'out') return '<div class="tile mine">' + vignette + '<span class="tt"><b>' + (m.recu ? 'Pli Scellé reçu' : 'Message vocal envoyé') + '</b><span class="hint">' + (m.recu ? 'Message vocal · ' : '') + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + d + '</span></span></div>';
     if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread nuit') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + (m.seen ? '' : fondCarte(m.mid, true)) + vignette + '<span class="tt">' + (m.seen ? '<b>Message vocal à réécouter</b><span class="hint">Toucher pour réécouter' + d + '</span>' : '<b>Pli Scellé reçu</b><span class="hint">Message vocal · Toucher pour écouter' + d + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
-    if (m.state === 'open') return '<div class="msg-ouvert msg-vocal"><div class="bubble bubble-ouvert" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + lecteurHTML(m.mid, m.dur) + '</div><div class="hors-bulle"><span class="bubble-timer" data-until="' + esc(m.until) + '" data-vocal="' + esc(m.mid) + '" data-ecoute="' + esc('Reste ouvert pendant l’écoute, puis se referme ' + libelleDureeMessage(m) + ' après.') + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div></div>';
+    if (m.state === 'open') return '<div class="msg-ouvert msg-vocal"><div class="bubble bubble-ouvert" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + lecteurHTML(m.mid, m.dur) + '</div><div class="hors-bulle"><span class="bubble-timer" data-until="' + esc(m.until) + '" data-vocal="' + esc(m.mid) + '" data-ecoute="' + esc(m.figeEcoute ? '' : 'Reste ouvert pendant l’écoute, puis se referme ' + libelleDureeMessage(m) + ' après.') + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div></div>';
     return '<div class="tile read">' + qrVignette(m.cid + ':' + m.ts, 'faded') + '<span class="tt"><b>Message vocal lu</b><span class="hint">Le contenu a été effacé</span></span></div>';
   }
   function msgHTML(m) {
@@ -5370,6 +5380,7 @@ button.chip{cursor:pointer;font:inherit}
   document.addEventListener('visibilitychange', () => { if (document.hidden) { stopVoice(true); arreterParArriere(); } else { categorieAudio('playback'); poll(); verifierVersion(); } });
   document.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'draft') { autoGrow(); syncComposerAct(); } if (ev.target && ev.target.id === 'recherche') appliquerRecherche(); if (ev.target && (ev.target.id === 's1' || ev.target.id === 'u1')) majJauge(ev.target); });
 
+  let voixEcoutees = new Set();   // vocaux en cours d’écoute au tour précédent
   function tick() {
     const cd = document.getElementById('cd');
     const d = LS.get('display', null);
@@ -5377,15 +5388,21 @@ button.chip{cursor:pointer;font:inherit}
       const s = Math.max(0, Math.round((d.exp - Date.now()) / 1000));
       cd.textContent = Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s';
     }
-    document.querySelectorAll('audio[data-voice]').forEach((a) => { if (!a.paused && !a.ended) keepVoiceOpen(a.dataset.voice); });
+    const enEcoute = new Set();
+    document.querySelectorAll('audio[data-voice]').forEach((a) => { if (!a.paused && !a.ended) { enEcoute.add(a.dataset.voice); keepVoiceOpen(a.dataset.voice); } });
+    voixEcoutees.forEach((mid) => { if (!enEcoute.has(mid)) figerDelaiVocal(mid); });   // écoute arrêtée : son délai se fige
+    voixEcoutees = enEcoute;
     if (expireOpened() && S.screen === 'conv') render();
     else if (S.screen === 'conv' && bulleRefermee()) render();   // une bulle affichée n’est plus ouverte dans le stockage : l’écran reprend le stockage
     reessaieFermetures();
     majProtectionEcran();
     document.querySelectorAll('[data-until]').forEach((el) => {
-      // Un vocal en cours d’écoute garde son délai plein : le texte le dit, et le compte repart à la fin de l’écoute
-      if (el.dataset.vocal && voixEnEcoute(el.dataset.vocal)) { el.textContent = el.dataset.ecoute; return; }
+      const ecoute = !!el.dataset.vocal && voixEnEcoute(el.dataset.vocal);
+      // Première écoute : le délai est tenu plein, et le texte le dit
+      if (ecoute && el.dataset.ecoute) { el.textContent = el.dataset.ecoute; return; }
       const s = Math.max(0, Math.ceil((Number(el.dataset.until) - Date.now()) / 1000));
+      // Écoute d’un vocal déjà figé, délai atteint : il se referme dès que l’écoute est finie
+      if (ecoute && s === 0) { el.textContent = 'Se referme à la fin de l’écoute'; return; }
       el.textContent = 'Se referme dans ' + s + ' s';
     });
   }

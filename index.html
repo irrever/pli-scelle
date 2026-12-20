@@ -579,7 +579,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v201';
+  const APP_VERSION = 'v202';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -949,8 +949,20 @@ button.chip{cursor:pointer;font:inherit}
     agrandissement: 'Aperçu terminé : son agrandissement a été refermé. Elle a été effacée du relais.',
     interrompue: 'Aperçu interrompu : la page a été rechargée avant la fin de son temps. Elle a été effacée du relais.'
   };
+  // Un même vocal rangé deux fois (versions précédentes) : on garde la version la plus avancée (effacée, ouverte, puis lue), l’autre disparaît.
+  function retirerDoublonsVocaux(all) {
+    const rang = (m) => (m.state === 'gone' ? 3 : m.state === 'open' ? 2 : (m.seen ? 1 : 0));
+    const garde = new Map();
+    all.forEach((m) => { if (m.dir === 'in' && m.kind === 'voice') { const a = garde.get(m.mid); if (!a || rang(m) > rang(a)) garde.set(m.mid, m); } });
+    let retire = false;
+    for (let i = all.length - 1; i >= 0; i--) {
+      const m = all[i];
+      if (m.dir === 'in' && m.kind === 'voice' && garde.get(m.mid) !== m) { all.splice(i, 1); retire = true; }
+    }
+    return retire;
+  }
   function expireOpened() {
-    const all = msgsAll(); let ch = false;
+    const all = msgsAll(); let ch = retirerDoublonsVocaux(all);
     const maintenant = Date.now();
     // Photo interrompue : la page a été rechargée (ou l’appareil a libéré sa mémoire), et son image n’est plus là.
     // Elle n’est pas terminée pour autant : elle se revoit d’un toucher, tant que son temps court. reprise === false tant qu’elle n’a pas été revue.
@@ -1273,7 +1285,18 @@ button.chip{cursor:pointer;font:inherit}
     } catch (e) { /* hors ligne : on réessaie au prochain tour */ }
     finally { S.pollBusy = false; S.pollFins.splice(0).forEach((f) => f()); }
   }
+  // Un message du relais n’est traité qu’une fois. Si son accusé d’effacement n’aboutit pas, le relais le redonne :
+  // il ne doit ni revenir à l’écran, ni refaire un vocal déjà écouté ou effacé.
+  const RECUS_MAX = 1000, RECUS_DUREE_MS = 30 * 24 * 60 * 60 * 1000;   // le relais garde un message 30 jours
+  function dejaTraite(id) { return LS.get('recusTraites', []).some((x) => x.id === id); }
+  function marquerTraite(id) {
+    const now = Date.now();
+    const liste = LS.get('recusTraites', []).filter((x) => now - x.ts < RECUS_DUREE_MS);
+    liste.push({ id: id, ts: now });
+    LS.set('recusTraites', liste.slice(-RECUS_MAX));
+  }
   async function handle(m, docId) {
+    if (docId) { if (dejaTraite(docId)) return false; marquerTraite(docId); }
     switch (m.kind) {
       case 'ff-request': return onFFRequest(m);
       case 'remote-claim': return onRemoteClaim(m);

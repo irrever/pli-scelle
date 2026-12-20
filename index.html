@@ -583,7 +583,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v206';
+  const APP_VERSION = 'v207';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -3167,7 +3167,7 @@ button.chip{cursor:pointer;font:inherit}
     return '<div class="screen">' + topbar({ backAct: 'conv', backArg: c.cid, title: 'Réglages' }) +
       (S.nomChange
         ? '<section class="card form"><label class="label" for="cname">Nom dans vos contacts</label><input id="cname" class="field" placeholder="Nom obligatoire" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" value="' + esc(c.name || '') + '">' + formStatus() + '<p class="hint">Ce nom n’apparaît que sur votre téléphone. L’autre personne garde le sien.</p><div class="stack"><button class="btn btn-primary" data-act="renommercontact" data-arg="' + esc(c.cid) + '">Enregistrer le nom</button><button class="btn btn-ghost" data-act="annulernom">Annuler</button></div></section>'
-        : '<section class="card form"><div class="label">Nom dans vos contacts</div><div class="nom-fige">' + esc(c.name || '') + '</div><p class="hint">Ce nom n’apparaît que sur votre téléphone. L’autre personne garde le sien.</p><button class="btn btn-secondary" data-act="modifiernom">Modifier le nom</button></section>') +
+        : '<section class="card form"><div class="label">Nom dans vos contacts</div><div class="nom-fige">' + esc(c.name || '') + '</div><p class="hint">Ce nom n’apparaît que sur votre téléphone. L’autre personne garde le sien.</p><button class="btn btn-primary" data-act="modifiernom">Modifier le nom</button></section>') +
       '<div class="card code-card"><span class="code-label">Code de ce contact</span><div class="code">' + esc(c.label) + '</div></div>' +
       '<section class="stack"><div class="section-title">Durée de lecture</div><p class="hint">Choisissez le temps d’affichage de votre message envoyé avant sa suppression.</p>' +
       '<section class="list">' +

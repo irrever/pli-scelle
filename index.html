@@ -582,7 +582,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v204';
+  const APP_VERSION = 'v205';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -3165,7 +3165,7 @@ button.chip{cursor:pointer;font:inherit}
     return '<div class="screen">' + topbar({ backAct: 'conv', backArg: c.cid, title: 'Réglages' }) +
       '<section class="card form"><label class="label" for="cname">Nom dans vos contacts</label><input id="cname" class="field" placeholder="Nom obligatoire" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" value="' + esc(c.name || '') + '">' + formStatus() + '<p class="hint">Ce nom n’apparaît que sur votre téléphone. L’autre personne garde le sien.</p><button class="btn btn-primary" data-act="renommercontact" data-arg="' + esc(c.cid) + '">Enregistrer le nom</button></section>' +
       '<div class="card code-card"><span class="code-label">Code de ce contact</span><div class="code">' + esc(c.label) + '</div></div>' +
-      '<section class="stack"><div class="section-title">Durée de lecture</div><p class="hint">Choisie par vous pour les messages que vous envoyez à cette personne. Une fois ouvert, un message reste visible ce temps, puis il est effacé. Elle peut le fermer plus tôt.</p>' +
+      '<section class="stack"><div class="section-title">Durée de lecture</div><p class="hint">Choisissez le temps d’affichage de votre message envoyé avant sa suppression.</p>' +
       '<section class="list">' +
         DUREES_LECTURE.map(([v, t]) => { const choisi = dureeEnvoiPour(c) === v; return '<button class="rowlink' + (choisi ? ' on' : '') + '" type="button" data-act="setduree" data-arg="' + esc(c.cid) + '|' + v + '"><span>' + t + '</span>' + (choisi ? '<span class="state" style="color:var(--accent)">' + I.check + '</span>' : '') + '</button>'; }).join('') +
       '</section></section>' +

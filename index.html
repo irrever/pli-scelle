@@ -378,14 +378,14 @@ body:has(.conv-screen),body:has(.conv-screen)::before{background:var(--fil)}
 .lecteur:focus-within{border-color:var(--nuit-bas);box-shadow:none}
 /* Message vocal ouvert : carte de pluie pleine largeur, comme la carte d’un message reçu. Lecture à gauche, chrono à droite, bulle blanche gardée. L’aperçu avant envoi reste une capsule compacte. */
 .msg-ouvert.msg-vocal{max-width:100%}
-.msg-vocal .bubble{width:100%}
-.msg-vocal .lecteur{position:relative;height:100px;padding:0 16px;border-radius:22px;overflow:hidden}
+.msg-vocal .bubble{width:88%}
+.msg-vocal .lecteur{position:relative;height:84px;padding:0 16px;border-radius:22px;overflow:hidden}
 .msg-vocal .lecteur::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(11,26,44,0) 30%,rgba(11,26,44,.78) 100%);pointer-events:none}
 .msg-vocal .pluie{position:absolute;inset:0;height:auto;display:block}
 .msg-vocal .pluie canvas{width:100%;height:100%}
-.msg-vocal .lecture{position:relative;z-index:1;width:56px;height:56px;background:rgba(230,237,244,.08);border-color:rgba(230,237,244,.7)}
-.msg-vocal .lecture svg{width:20px;height:20px}
-.msg-vocal .chrono{position:relative;z-index:1;margin-left:auto;font-size:30px;font-weight:600;color:var(--id-ink);text-shadow:0 1px 8px var(--nuit-bas)}
+.msg-vocal .lecture{position:relative;z-index:1;width:48px;height:48px;background:rgba(230,237,244,.08);border-color:rgba(230,237,244,.7)}
+.msg-vocal .lecture svg{width:18px;height:18px}
+.msg-vocal .chrono{position:relative;z-index:1;margin-left:auto;font-size:26px;font-weight:600;color:var(--id-ink);text-shadow:0 1px 8px var(--nuit-bas)}
 .pending-stack{display:flex;flex-direction:column;gap:8px}
 /* QR code décoratif de la page de création (même principe que la maquette) */
 .qr-card{align-self:center;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 14px 10px;background:var(--surface);border:1px solid var(--line-2);border-radius:18px;box-shadow:var(--shadow)}
@@ -579,7 +579,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v197';
+  const APP_VERSION = 'v198';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.

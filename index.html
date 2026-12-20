@@ -350,9 +350,8 @@ body:has(.conv-screen),body:has(.conv-screen)::before{background:var(--fil)}
 .fichier-nom{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fichier-taille{flex:none;white-space:pre}
 .tt>.nouveau{align-self:flex-start;margin-left:0}
-/* Bouton des réceptions de fichier : pilule pleine, couleur claire sur la carte bleue. L’icône de téléchargement n’apparaît que sur « Télécharger ». */
+/* Bouton des réceptions de fichier : pilule pleine, couleur claire sur la carte bleue. */
 .fichier-action{display:flex;align-items:center;justify-content:center;gap:8px;align-self:stretch;min-height:46px;margin-top:12px;padding:0 18px;border-radius:999px;background:var(--id-ink);color:var(--nuit-bas);font-size:16px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.28);touch-action:manipulation}
-.tile[data-act="telechargerfichier"] .fichier-action::before{content:"";width:20px;height:20px;flex:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230B1A2C' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10l5 5 5-5M5 20h14'/%3E%3C/svg%3E") center/contain no-repeat}
 .tile[data-act]{touch-action:manipulation}
 .apercu-fond{touch-action:manipulation}
 .voice-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px;border-radius:14px;background:var(--accent-soft);color:var(--accent)}
@@ -583,7 +582,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v203';
+  const APP_VERSION = 'v204';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -947,13 +946,19 @@ button.chip{cursor:pointer;font:inherit}
   }
   // Une photo reçue, avec ou sans aperçu, n’est jamais en lecture multiple : elle se termine à son temps écoulé, ou quand son agrandissement est refermé.
   const estPhoto = (m) => !!(m && m.kind === 'fichier' && m.dir === 'in' && m.fichier && m.fichier.genre === 'photo');
-  // Photo ou vidéo reçue : même parcours (aperçu petit dans le fil, agrandi d’un toucher, enregistrement si l’expéditeur l’autorise).
-  const estVisuel = (m) => !!(m && m.kind === 'fichier' && m.dir === 'in' && m.fichier && (m.fichier.genre === 'photo' || m.fichier.genre === 'video'));
+  // Photo, vidéo ou document reçu : même parcours pour tous (visuel petit dans le fil, agrandi d’un toucher, enregistrement si l’expéditeur l’autorise).
+  const estVisuel = (m) => !!(m && m.kind === 'fichier' && m.dir === 'in' && m.fichier && (m.fichier.genre === 'photo' || m.fichier.genre === 'video' || m.fichier.genre === 'document'));
   // Ce qui a terminé une photo en aperçu, tel qu’il est dit sur sa tuile.
   const FIN_APERCU = {
     temps: 'Aperçu terminé : son temps est écoulé. Elle a été effacée du relais.',
     agrandissement: 'Aperçu terminé : son agrandissement a été refermé. Elle a été effacée du relais.',
     interrompue: 'Aperçu interrompu : la page a été rechargée avant la fin de son temps. Elle a été effacée du relais.'
+  };
+  // Même chose pour un document, au masculin.
+  const FIN_APERCU_DOC = {
+    temps: 'Aperçu terminé : son temps est écoulé. Il a été effacé du relais.',
+    agrandissement: 'Aperçu terminé : son agrandissement a été refermé. Il a été effacé du relais.',
+    interrompue: 'Aperçu interrompu : la page a été rechargée avant la fin de son temps. Il a été effacé du relais.'
   };
   // Un même vocal rangé deux fois (versions précédentes) : on garde la version la plus avancée (effacée, ouverte, puis lue), l’autre disparaît.
   function retirerDoublonsVocaux(all) {
@@ -3027,8 +3032,8 @@ button.chip{cursor:pointer;font:inherit}
     if (t.indexOf('text/') === 0 || /\.(txt|md|csv|json)$/.test(n)) return 'texte';
     return null;
   }
-  // Ce qui peut partir en aperçu seulement : photos, vidéos, et documents que l’aperçu sait montrer.
-  const peutApercu = (genre, nom, type) => genre === 'photo' || genre === 'video' || (genre === 'document' && !!typeApercu(nom, type));
+  // Même procédé pour tous les fichiers : l’expéditeur choisit « Téléchargeable » (par défaut) ou « Aperçu seul », photo, vidéo ou document.
+  const peutApercu = () => true;
   // Titre d’une tuile de fichier envoyé ou téléchargé : « Photo envoyée », « Document téléchargé »… La réception a son titre propre, « Pli Scellé reçu ».
   function titreFichier(genre, etat) {
     const mots = genre === 'document' ? ['Document', 'envoyé', 'téléchargé'] : [genre === 'video' ? 'Vidéo' : 'Photo', 'envoyée', 'téléchargée'];
@@ -4651,11 +4656,22 @@ button.chip{cursor:pointer;font:inherit}
     return '<button class="tile unread nuit" data-act="' + action + '" data-arg="' + esc(mid) + '">' + fondCarte(mid, vocal) + contenu + '</button>';
   }
   // Tuile d’un fichier : la consigne reste jusqu’au téléchargement ; ensuite la tuile dit qu’il a été effacé.
+  // Ligne d’aide d’une carte de fichier reçu : ce qu’on peut faire, selon le choix de l’expéditeur et ce que ce téléphone sait montrer.
+  function indiceVisuel(f) {
+    const doc = f.genre === 'document';
+    const montre = !doc || !!typeApercu(f.nom, f.type);
+    const ou = doc ? 'dans Fichiers' : 'dans Photos';
+    const le = doc ? 'le consulter' : 'la voir';
+    if (f.apercu) return montre ? 'Aperçu seulement : vous pouvez ' + le + ', pas la télécharger.' : 'Aperçu seulement : il ne s’affiche pas sur ce téléphone.';
+    return montre ? 'Vous pouvez ' + le + ', puis l’enregistrer ' + ou + '.' : 'Il ne s’affiche pas sur ce téléphone : vous pouvez l’enregistrer ' + ou + '.';
+  }
   function msgFichierHTML(m) {
     if (estVisuel(m) && m.state === 'open') return photoBulleHTML(m);
     const f = m.fichier || {};
     const doc = f.genre === 'document';
-    const visuelMot = f.genre === 'video' ? 'Vidéo' : 'Photo';
+    const nomVisuel = f.genre === 'video' ? 'Vidéo' : doc ? 'Document' : 'Photo';
+    // Accord du participe : « Photo vue », « Vidéo expirée », « Document vu », « Document enregistré »…
+    const accord = doc ? { expire: 'expiré', enregistre: 'enregistré', vu: 'vu', interrompu: 'interrompu' } : { expire: 'expirée', enregistre: 'enregistrée', vu: 'vue', interrompu: 'interrompue' };
     // Comme une bulle de message : le QR code de la marque remplace le pictogramme du fichier. Fané quand la tuile n’offre plus rien.
     const ico = qrVignette(m.mid);
     const icoFane = qrVignette(m.mid, 'faded');
@@ -4663,76 +4679,13 @@ button.chip{cursor:pointer;font:inherit}
     // Côté destinataire, le genre ouvre la ligne du nom : « Photo · IMG_1234.jpg · 2,3 Mo », sur une seule ligne.
     const genreMot = doc ? 'Document' : f.genre === 'video' ? 'Vidéo' : 'Photo';
     const detailRecu = '<span class="fichier-ligne"><span class="fichier-nom">' + genreMot + ' · ' + esc(f.nom || '') + '</span><span class="fichier-taille"> · ' + tailleFichier(f.taille) + '</span></span>';
-    if (m.dir === 'out') return '<div class="tile mine">' + ico + '<span class="tt"><b>' + (m.recu ? 'Pli Scellé reçu' : titreFichier(f.genre, 'envoye')) + '</b><span class="hint">' + (m.recu ? detailRecu : detail) + (f.apercu ? ' · aperçu seulement, effacée à l’ouverture' : ' · téléchargé une fois, puis effacé') + '</span></span></div>';
-    if (m.state === 'new' && (f.genre === 'photo' || f.genre === 'video')) return carteNonLue('voirfichier', m.mid, false, ico + '<span class="tt"><b>Pli Scellé reçu</b><span class="hint">' + detailRecu + '</span><span class="hint">' + (f.apercu ? 'Aperçu seulement : vous pouvez la voir, pas la télécharger.' : 'Vous pouvez la voir, puis l’enregistrer dans Photos.') + '</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span>');
-    if (m.state === 'new' && f.apercu) return carteNonLue('voirfichier', m.mid, false, ico + '<span class="tt"><b>Pli Scellé reçu</b><span class="hint">' + detailRecu + '</span><span class="hint">Aperçu seulement : vous pouvez la voir, pas la télécharger.</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span>');
-    if (m.state === 'new') return carteNonLue('telechargerfichier', m.mid, false, ico + '<span class="tt"><b>Pli Scellé reçu</b><span class="hint">' + detailRecu + '</span><span class="hint">Téléchargez-le : il est effacé du relais une fois enregistré.</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.telechargement === m.mid ? 'Téléchargement…' : 'Télécharger') + '</span><span class="nouveau">Nouveau</span></span>');
-    if (m.expire) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + (doc ? 'Document expiré' : visuelMot + ' expirée') + '</b><span class="hint">Non téléchargé dans les 48 heures : il a été effacé</span></span></div>';
-    if (m.enregistree) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + (doc ? 'Document enregistré' : visuelMot + ' enregistrée') + '</b><span class="hint">' + (doc ? 'Enregistré' : 'Enregistrée') + ' sur ce téléphone.</span></span></div>';
-    if (m.vu) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + (m.fin === 'interrompue' ? visuelMot + ' interrompue' : visuelMot + ' vue') + '</b><span class="hint">' + (FIN_APERCU[m.fin] || 'Aperçu terminé : elle a été effacée du relais') + '</span></span></div>';
+    if (m.dir === 'out') return '<div class="tile mine">' + ico + '<span class="tt"><b>' + (m.recu ? 'Pli Scellé reçu' : titreFichier(f.genre, 'envoye')) + '</b><span class="hint">' + (m.recu ? detailRecu : detail) + (f.apercu ? ' · aperçu seulement, ' + (doc ? 'effacé' : 'effacée') + ' à l’ouverture' : ' · téléchargé une fois, puis effacé') + '</span></span></div>';
+    // Tout fichier reçu a la même carte : un visuel à voir, et l’enregistrement seulement si l’expéditeur l’autorise.
+    if (m.state === 'new') return carteNonLue('voirfichier', m.mid, false, ico + '<span class="tt"><b>Pli Scellé reçu</b><span class="hint">' + detailRecu + '</span><span class="hint">' + indiceVisuel(f) + '</span><span class="fichier-action" id="fp-' + esc(m.mid) + '">' + (S.apercuEnCours === m.mid ? 'Ouverture…' : 'Voir l’aperçu') + '</span><span class="nouveau">Nouveau</span></span>');
+    if (m.expire) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + nomVisuel + ' ' + accord.expire + '</b><span class="hint">Non téléchargé dans les 48 heures : il a été effacé</span></span></div>';
+    if (m.enregistree) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + nomVisuel + ' ' + accord.enregistre + '</b><span class="hint">' + (doc ? 'Enregistré' : 'Enregistrée') + ' sur ce téléphone.</span></span></div>';
+    if (m.vu) return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + nomVisuel + ' ' + (m.fin === 'interrompue' ? accord.interrompu : accord.vu) + '</b><span class="hint">' + ((doc ? FIN_APERCU_DOC : FIN_APERCU)[m.fin] || (doc ? 'Aperçu terminé : il a été effacé du relais' : 'Aperçu terminé : elle a été effacée du relais')) + '</span></span></div>';
     return '<div class="tile read">' + icoFane + '<span class="tt"><b>' + titreFichier(f.genre, 'telecharge') + '</b><span class="hint">Effacé du relais après le téléchargement</span></span></div>';
-  }
-  // Téléchargement : les morceaux sont déchiffrés sur ce téléphone, le fichier est enregistré, puis effacé du relais.
-  async function actTelechargerFichier(mid) {
-    if (S.telechargement) return;
-    const m = msgsAll().find((x) => x.mid === mid);
-    if (!m || m.kind !== 'fichier' || m.dir !== 'in' || m.state !== 'new' || !m.fichier) return;
-    const c = contacts().find((x) => x.cid === m.cid);
-    if (!c) return;
-    const marquer = (fn) => { const frais = msgsAll(); const x = frais.find((y) => y.mid === mid); if (x) { fn(x); enregistrerMessages(frais); } };
-    if (Date.now() - (m.ts || 0) > FICHIER_DUREE_MS) { marquer((x) => { x.state = 'gone'; x.goneAt = Date.now(); x.expire = true; }); return render(); }
-    const f = m.fichier;
-    S.telechargement = mid;
-    const afficher = (n) => { const el = document.getElementById('fp-' + mid); if (el) el.textContent = 'Téléchargement : ' + n + ' / ' + f.total; };
-    afficher(0);
-    try {
-      // Le document reste sur le relais jusqu’à son enregistrement : il attend le toucher « Enregistrer »
-      ouvrirFichierPret(mid, await recupererFichier(m, c, afficher));
-    } catch (e) {
-      if (e && e.message === 'introuvable') {
-        marquer((x) => { x.state = 'gone'; x.goneAt = Date.now(); x.expire = true; });
-        flashNow({ t: 'Ce fichier n’est plus sur le relais : il a expiré.', ok: false });
-      } else {
-        flashNow({ t: 'Téléchargement impossible. Vérifiez la connexion, puis réessayez.', ok: false });
-      }
-    } finally {
-      S.telechargement = null;
-      render();
-    }
-  }
-  // Le document déchiffré attend un toucher « Enregistrer » : c’est ce toucher qui ouvre la feuille de partage du téléphone.
-  // Le document n’est effacé du relais qu’une fois enregistré : annulé, ou mis de côté avec « Plus tard », il reste.
-  function ouvrirFichierPret(mid, contenu) {
-    const m = msgsAll().find((x) => x.mid === mid);
-    if (!m) return;
-    const f = m.fichier || {};
-    const nom = nomSur(f.nom || 'document');
-    const fond = document.createElement('div');
-    fond.id = 'fichier-pret';
-    fond.className = 'apercu-fond';
-    fond.innerHTML = '<p class="apercu-note"><b>' + esc(nom) + '</b> est déchiffré sur ce téléphone.</p>' +
-      '<p class="apercu-note">Touchez « Enregistrer » : le téléphone propose de le ranger dans Fichiers. Tant qu’il n’est pas enregistré, il reste sur le relais.</p>' +
-      '<button type="button" class="btn btn-primary fichier-pret-enregistrer">Enregistrer</button>' +
-      '<button type="button" class="btn btn-discret fichier-pret-plus-tard">Plus tard</button>';
-    fond.addEventListener('contextmenu', (e) => e.preventDefault());
-    const enregistrer = fond.querySelector('.fichier-pret-enregistrer');
-    enregistrer.addEventListener('click', () => {
-      enregistrer.disabled = true;   // la feuille de partage est ouverte : on ne peut pas en ouvrir une seconde
-      let partage;
-      try { partage = enregistrerRecu(contenu, nom, f.type); } catch (e) { partage = Promise.reject(e); }
-      partage.then((enregistre) => {
-        if (!enregistre) { enregistrer.disabled = false; return; }   // annulé dans la feuille : le document reste
-        fond.remove();
-        effacerDuRelais(f.id);
-        modifierMessage(mid, (x) => { x.state = 'gone'; x.goneAt = Date.now(); x.enregistree = true; });
-        render();
-      }, () => {
-        enregistrer.disabled = false;
-        flashNow({ t: 'Enregistrement impossible. Réessayez.', ok: false });
-      });
-    });
-    fond.querySelector('.fichier-pret-plus-tard').addEventListener('click', () => { fond.remove(); render(); });
-    document.body.appendChild(fond);
   }
   // Morceaux déchiffrés et réassemblés, sans rien enregistrer : sert à l’aperçu, au téléchargement et à l’enregistrement,
   // pour toute réception (photo ou document). surMorceau, s’il est donné, reçoit le nombre de morceaux lus.
@@ -4750,7 +4703,7 @@ button.chip{cursor:pointer;font:inherit}
       lus++;
       if (surMorceau) surMorceau(lus);
     });
-    return new Blob(morceaux, { type: f.type || (estVisuel(m) ? (f.genre === 'video' ? 'video/mp4' : 'image/jpeg') : 'application/octet-stream') });
+    return new Blob(morceaux, { type: f.type || (f.genre === 'video' ? 'video/mp4' : f.genre === 'photo' ? 'image/jpeg' : 'application/octet-stream') });
   }
   // Aperçu seulement : la photo s’affiche dans une fenêtre, sans lien de téléchargement. À la fermeture, elle est effacée du relais.
   // Photo affichée : l’image à l’écran est une copie d’au plus 2048 px de côté. Une photo de 12 Mpx décodée occupe environ 50 Mo en mémoire,
@@ -4816,17 +4769,74 @@ button.chip{cursor:pointer;font:inherit}
     g.fillStyle = '#9FD8C9'; g.beginPath(); g.moveTo(262, 120); g.lineTo(262, 240); g.lineTo(378, 180); g.closePath(); g.fill();
     return new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.9));
   }
+  // Visuel de ce qui est reçu, selon son genre : photo (copie réduite), vidéo (première image), document (image, texte lu, ou page au nom du fichier).
+  async function copieApercuPour(m, contenu) {
+    const f = m.fichier || {};
+    if (f.genre === 'video') return copieApercuVideo(contenu);
+    if (f.genre === 'document') return copieApercuDocument(contenu, f.nom, f.type);
+    return copieApercu(contenu);
+  }
+  async function copieApercuDocument(contenu, nom, type) {
+    const sorte = typeApercu(nom, type);
+    if (sorte === 'image') return copieApercu(contenu);
+    let lignes = [];
+    if (sorte === 'texte') {
+      try {
+        const debut = await new Promise((resolve, reject) => {
+          const lecture = new FileReader();
+          lecture.onload = () => resolve(String(lecture.result || ''));
+          lecture.onerror = () => reject(lecture.error);
+          lecture.readAsText(contenu.slice(0, 6000));
+        });
+        lignes = debut.split(/\r?\n/).slice(0, 15).map((l) => l.slice(0, 32));
+      } catch (e) { lignes = []; }
+    }
+    return posterDocument(nom, type, lignes);
+  }
+  // Page dessinée sur place (aucune bibliothèque) : badge du type, quelques lignes de texte ou faux paragraphes, et le nom sur une bande.
+  function posterDocument(nom, type, lignes) {
+    const c = document.createElement('canvas');
+    c.width = 480; c.height = 640;
+    const g = c.getContext('2d');
+    g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height);
+    g.strokeStyle = '#D5DEE8'; g.lineWidth = 4; g.strokeRect(2, 2, c.width - 4, c.height - 4);
+    g.fillStyle = '#E3EBF3'; g.beginPath(); g.moveTo(c.width - 96, 0); g.lineTo(c.width, 96); g.lineTo(c.width - 96, 96); g.closePath(); g.fill();
+    const ext = (/\.([a-z0-9]{1,6})$/i.exec(String(nom || '')) || [])[1];
+    const badge = String(ext || String(type || '').split('/').pop() || 'fichier').toUpperCase().slice(0, 6);
+    g.fillStyle = '#0B1A2C'; g.fillRect(40, 40, 220, 64);
+    g.fillStyle = '#FFFFFF'; g.font = 'bold 34px system-ui, -apple-system, sans-serif'; g.textBaseline = 'middle';
+    g.fillText(badge, 60, 72);
+    g.textBaseline = 'top';
+    if (lignes.length) {
+      g.fillStyle = '#1B2A3A'; g.font = '22px ui-monospace, Menlo, monospace';
+      lignes.forEach((l, i) => g.fillText(l, 40, 140 + i * 24));
+    } else {
+      g.fillStyle = '#9FD8C9';
+      [400, 360, 380, 300, 340, 220].forEach((w, i) => g.fillRect(40, 150 + i * 48, w, 18));
+    }
+    g.fillStyle = '#0B1A2C'; g.fillRect(0, c.height - 120, c.width, 120);
+    g.fillStyle = '#FFFFFF'; g.font = 'bold 26px system-ui, -apple-system, sans-serif';
+    const morceaux = [];
+    let suite = String(nom || 'fichier');
+    while (suite.length && morceaux.length < 2) { morceaux.push(suite.slice(0, 26)); suite = suite.slice(26); }
+    if (suite.length) morceaux[morceaux.length - 1] = morceaux[morceaux.length - 1].slice(0, 23) + '…';
+    morceaux.forEach((t, i) => g.fillText(t, 40, c.height - 100 + i * 38));
+    return new Promise((resolve) => c.toBlob((b) => resolve(b || new Blob([], { type: 'image/jpeg' })), 'image/jpeg', 0.92));
+  }
   // Photo en aperçu : elle apparaît petite dans le fil, avec le même temps qu’un message. Un toucher l’agrandit, une seule fois.
   // Elle se termine à la fin de son temps, ou quand son agrandissement est refermé ; elle est alors effacée du relais.
   // Si la page a été rechargée, son image n’est plus là : elle se revoit d’un toucher, avec le temps qui reste (photoInterrompueHTML).
   function photoBulleHTML(m) {
     const url = photosOuvertes[m.mid];
     if (!url) return photoInterrompueHTML(m);
-    const video = !!(m.fichier && m.fichier.genre === 'video');
-    const image = '<img class="photo-petite" alt="' + (video ? 'Vidéo en aperçu' : 'Photo en aperçu') + '" draggable="false" src="' + esc(url) + '">';
+    const genre = (m.fichier && m.fichier.genre) || 'photo';
+    const video = genre === 'video';
+    const doc = genre === 'document';
+    const alt = video ? 'Vidéo en aperçu' : doc ? 'Document en aperçu' : 'Photo en aperçu';
+    const image = '<img class="photo-petite" alt="' + alt + '" draggable="false" src="' + esc(url) + '">';
     return '<div class="msg-ouvert"><div class="bubble bubble-ouvert bulle-photo' + (video ? ' bulle-video' : '') + '" role="button" tabindex="0" data-act="agrandirphoto" data-arg="' + esc(m.mid) + '">' +
       (video ? '<span class="video-cadre">' + image + '<span class="video-marque" aria-hidden="true"></span></span>' : image) +
-      (m.fichier && m.fichier.apercu ? '' : '<button type="button" class="enregistrer" data-act="enregistrerphoto" data-arg="' + esc(m.mid) + '">Enregistrer dans Photos</button>') +
+      (m.fichier && m.fichier.apercu ? '' : '<button type="button" class="enregistrer" data-act="enregistrerphoto" data-arg="' + esc(m.mid) + '">' + (doc ? 'Enregistrer dans Fichiers' : 'Enregistrer dans Photos') + '</button>') +
     '</div><div class="hors-bulle"><span class="bubble-timer" data-until="' + esc(m.until) + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span></div></div>';
   }
   // Photo interrompue (la page a été rechargée) : elle se revoit d’un toucher. Son temps ne repart pas.
@@ -4867,7 +4877,7 @@ button.chip{cursor:pointer;font:inherit}
     render();
   }
   async function actOuvrirPhoto(mid) {
-    if (S.telechargement || S.apercuEnCours) return;
+    if (S.apercuEnCours) return;
     const m = msgsAll().find((x) => x.mid === mid);
     if (!m || m.state !== 'new' || !estVisuel(m)) return;
     const c = contacts().find((x) => x.cid === m.cid);
@@ -4882,7 +4892,7 @@ button.chip{cursor:pointer;font:inherit}
       else flashNow({ t: 'Ouverture impossible. Vérifiez la connexion, puis réessayez.', ok: false });
       return render();
     }
-    const affichee = await (m.fichier.genre === 'video' ? copieApercuVideo(contenu) : copieApercu(contenu));   // avant de libérer l’état : pendant la copie, la photo reste « Ouverture… »
+    const affichee = await copieApercuPour(m, contenu);   // avant de libérer l’état : pendant la copie, la photo reste « Ouverture… »
     S.apercuEnCours = null;
     photosBlobs[mid] = contenu;   // gardée pour « Enregistrer dans Photos », qui doit s’ouvrir dans le toucher
     photosOuvertes[mid] = URL.createObjectURL(affichee);
@@ -4891,7 +4901,7 @@ button.chip{cursor:pointer;font:inherit}
   }
   // Photo interrompue : elle se revoit d’un toucher, avec le temps qui reste. Son temps d’origine ne repart pas.
   async function actReprendrePhoto(mid) {
-    if (S.telechargement || S.apercuEnCours) return;
+    if (S.apercuEnCours) return;
     const m = msgsAll().find((x) => x.mid === mid);
     if (!m || m.state !== 'open' || !estVisuel(m) || m.agrandie || photosOuvertes[mid] || Date.now() > (m.until || 0)) return;
     const c = contacts().find((x) => x.cid === m.cid);
@@ -4908,7 +4918,7 @@ button.chip{cursor:pointer;font:inherit}
       } else flashNow({ t: 'Ouverture impossible. Vérifiez la connexion, puis réessayez.', ok: false });
       return render();
     }
-    const affichee = await (m.fichier.genre === 'video' ? copieApercuVideo(contenu) : copieApercu(contenu));   // avant de libérer l’état : sinon l’aperçu, sans état en cours, passerait pour interrompu
+    const affichee = await copieApercuPour(m, contenu);   // avant de libérer l’état : sinon l’aperçu, sans état en cours, passerait pour interrompu
     S.apercuEnCours = null;
     // Finie pendant le chargement, son temps étant passé : on ne la montre plus.
     const apres = msgsAll().find((x) => x.mid === mid);
@@ -4934,7 +4944,7 @@ button.chip{cursor:pointer;font:inherit}
       render();
     }, () => flashNow({ t: 'Enregistrement impossible. Réessayez.', ok: false }));
   }
-  // Un toucher agrandit la photo, une seule fois. Refermer l’agrandissement la termine.
+  // Un toucher agrandit le visuel, une seule fois. Refermer l’agrandissement le termine.
   function actAgrandirPhoto(mid) {
     const m = msgsAll().find((x) => x.mid === mid);
     const url = photosOuvertes[mid];
@@ -4945,80 +4955,50 @@ button.chip{cursor:pointer;font:inherit}
     fond.id = 'apercu-photo';
     fond.dataset.mid = mid;
     fond.className = 'apercu-fond';
-    // Photo que l’expéditeur autorise à enregistrer : le bouton d’enregistrement est aussi ici. Sinon, aperçu seulement.
+    const f = m.fichier || {};
+    const video = f.genre === 'video';
+    const doc = f.genre === 'document';
+    const sorte = doc ? typeApercu(f.nom, f.type) : null;   // image, pdf, texte, ou null : ce que ce téléphone sait montrer
+    // Enregistrable si l’expéditeur l’autorise : le bouton d’enregistrement est aussi ici. Sinon, aperçu seulement.
     const enregistrable = !!(m.fichier && !m.fichier.apercu);
-    const video = !!(m.fichier && m.fichier.genre === 'video');
-    const mot = video ? 'cette vidéo' : 'cette photo';
+    const mot = video ? 'cette vidéo' : doc ? 'ce document' : 'cette photo';
+    const elle = doc ? 'Il' : 'Elle';
+    const fin = doc ? 'sera effacé' : 'sera effacée';
+    const libelle = doc ? 'Enregistrer dans Fichiers' : 'Enregistrer dans Photos';
     // Vidéo : elle se lit ici, avec ses commandes. Un toucher sur la vidéo ne la referme pas : seul « Fermer » le fait.
     const urlVideo = video && photosBlobs[mid] ? URL.createObjectURL(photosBlobs[mid]) : null;
-    fond.innerHTML = (video
-        ? '<video class="apercu-img" controls playsinline preload="auto" src="' + esc(urlVideo || '') + '"></video>'
-        : '<img class="apercu-img" alt="Photo en aperçu" draggable="false" src="' + esc(url) + '">') +
-      (enregistrable
-        ? '<p class="apercu-note">Vous pouvez l’enregistrer dans Photos. Elle sera effacée à la fermeture.</p>' +
-          '<button type="button" class="btn btn-primary apercu-enregistrer" data-act="enregistrerphoto" data-arg="' + esc(mid) + '">Enregistrer dans Photos</button>' +
-          '<button type="button" class="btn btn-discret apercu-fermer">Fermer</button>'
-        : '<p class="apercu-note">Aperçu seulement : ' + mot + ' ne se télécharge pas. Elle sera effacée à la fermeture.</p>' +
-          '<button type="button" class="btn btn-primary apercu-fermer">Fermer</button>');
+    // PDF et texte : copie typée pour l’affichage. Le texte est forcé en texte brut, jamais en HTML.
+    const urlDoc = doc && (sorte === 'pdf' || sorte === 'texte') && photosBlobs[mid]
+      ? URL.createObjectURL(new Blob([photosBlobs[mid]], { type: sorte === 'pdf' ? 'application/pdf' : 'text/plain;charset=utf-8' }))
+      : null;
+    const corps = video
+      ? '<video class="apercu-img" controls playsinline preload="auto" src="' + esc(urlVideo || '') + '"></video>'
+      : urlDoc
+        ? '<iframe class="apercu-doc" src="' + esc(urlDoc) + '" title="Aperçu du document"></iframe>'
+        : (!doc || sorte === 'image')
+          ? '<img class="apercu-img" alt="' + (doc ? esc(f.nom || 'Document') : 'Photo en aperçu') + '" draggable="false" src="' + esc(url) + '">'
+          : '';
+    const note = enregistrable
+      ? (doc && !sorte
+          ? 'Ce document ne s’affiche pas sur ce téléphone. Vous pouvez l’enregistrer dans Fichiers. ' + elle + ' ' + fin + ' à la fermeture.'
+          : 'Vous pouvez l’enregistrer dans ' + (doc ? 'Fichiers' : 'Photos') + '. ' + elle + ' ' + fin + ' à la fermeture.')
+      : (doc && !sorte
+          ? 'Aperçu seulement : ce document ne s’affiche pas sur ce téléphone. ' + elle + ' ' + fin + ' à la fermeture.'
+          : 'Aperçu seulement : ' + mot + ' ne se télécharge pas. ' + elle + ' ' + fin + ' à la fermeture.');
+    const boutons = enregistrable
+      ? '<button type="button" class="btn btn-primary apercu-enregistrer" data-act="enregistrerphoto" data-arg="' + esc(mid) + '">' + libelle + '</button>' +
+        '<button type="button" class="btn btn-discret apercu-fermer">Fermer</button>'
+      : '<button type="button" class="btn btn-primary apercu-fermer">Fermer</button>';
+    fond.innerHTML = corps + '<p class="apercu-note">' + note + '</p>' + boutons;
     fond.addEventListener('contextmenu', (e) => e.preventDefault());
-    const fermer = () => { fond.remove(); if (urlVideo) URL.revokeObjectURL(urlVideo); terminerPhoto(mid); };
+    const fermer = () => { fond.remove(); if (urlVideo) URL.revokeObjectURL(urlVideo); if (urlDoc) URL.revokeObjectURL(urlDoc); terminerPhoto(mid); };
     fond.querySelector('.apercu-fermer').addEventListener('click', fermer);
     if (video) {
       // Lecture impossible sur ce téléphone : la note le dit, au lieu d’une vidéo noire.
-      fond.querySelector('video').addEventListener('error', () => { const note = fond.querySelector('.apercu-note'); if (note) note.textContent = 'Lecture impossible sur ce téléphone.'; });
-    } else {
-      fond.querySelector('.apercu-img').addEventListener('click', fermer);
+      fond.querySelector('video').addEventListener('error', () => { const n = fond.querySelector('.apercu-note'); if (n) n.textContent = 'Lecture impossible sur ce téléphone.'; });
+    } else if (!doc || sorte === 'image') {
+      fond.querySelector('.apercu-img').addEventListener('click', fermer);   // photo ou image : un toucher la referme
     }
-    document.body.appendChild(fond);
-  }
-  async function actVoirFichier(mid) {
-    if (S.telechargement || S.apercuEnCours) return;
-    const m = msgsAll().find((x) => x.mid === mid);
-    if (!m || m.kind !== 'fichier' || m.dir !== 'in' || m.state !== 'new' || !m.fichier || !m.fichier.apercu) return;
-    const c = contacts().find((x) => x.cid === m.cid);
-    if (!c) return;
-    const marquer = (fn) => { const frais = msgsAll(); const x = frais.find((y) => y.mid === mid); if (x) { fn(x); enregistrerMessages(frais); } };
-    if (Date.now() - (m.ts || 0) > FICHIER_DUREE_MS) { marquer((x) => { x.state = 'gone'; x.goneAt = Date.now(); x.expire = true; }); return render(); }
-    const f = m.fichier;
-    S.apercuEnCours = mid;
-    const bouton = document.getElementById('fp-' + mid);
-    if (bouton) bouton.textContent = 'Ouverture…';
-    let url = null, texteApercu = null;
-    try {
-      const contenu = await recupererFichier(m, c);
-      url = URL.createObjectURL(contenu);
-      if (typeApercu(f.nom, f.type) === 'texte') texteApercu = (await contenu.text()).slice(0, 200000);
-    } catch (e) {
-      S.apercuEnCours = null;
-      if (e && e.message === 'introuvable') {
-        marquer((x) => { x.state = 'gone'; x.goneAt = Date.now(); x.expire = true; });
-        flashNow({ t: 'Ce fichier n’est plus sur le relais : il a expiré.', ok: false });
-      } else {
-        flashNow({ t: 'Ouverture impossible. Vérifiez la connexion, puis réessayez.', ok: false });
-      }
-      return render();
-    }
-    S.apercuEnCours = null;
-    if (bouton) bouton.textContent = 'Voir l’aperçu';
-    const fond = document.createElement('div');
-    fond.id = 'apercu-fichier';
-    fond.className = 'apercu-fond';
-    const type = typeApercu(f.nom, f.type);
-    const doc = f.genre === 'document';
-    const corps = type === 'pdf' ? '<iframe class="apercu-doc" src="' + esc(url) + '" title="Aperçu du document"></iframe>'
-      : type === 'texte' ? '<pre class="apercu-texte">' + esc(texteApercu || '') + '</pre>'
-      : '<img class="apercu-img" alt="' + esc(f.nom) + '" draggable="false" src="' + esc(url) + '">';
-    fond.innerHTML = corps + '<p class="apercu-note">Aperçu seulement : ' + (doc ? 'ce document ne se télécharge pas. Il sera effacé' : 'cette photo ne se télécharge pas. Elle sera effacée') + ' à la fermeture.</p><button type="button" class="btn btn-primary apercu-fermer">Fermer</button>';
-    fond.addEventListener('contextmenu', (e) => e.preventDefault());
-    fond.querySelector('.apercu-fermer').addEventListener('click', async () => {
-      fond.remove();
-      URL.revokeObjectURL(url);
-      let efface = true;
-      try { const moi = await mailboxOf(S.me.raw); await rpc('pli_piece_delete', { p_mailbox: moi, p_secret: S.me.secret, p_id: f.id }); } catch (e) { efface = false; }
-      if (!efface) LS.set('fichiersAEffacer', LS.get('fichiersAEffacer', []).concat([f.id]));
-      marquer((x) => { x.state = 'gone'; x.goneAt = Date.now(); x.vu = true; });
-      render();
-    });
     document.body.appendChild(fond);
   }
   // Nom de fichier sans caractères interdits, sur le téléphone comme sur l’ordinateur
@@ -5319,8 +5299,7 @@ button.chip{cursor:pointer;font:inherit}
     confirmremote: actConfirmRemote,
     send: actSend,
     reveal: actReveal,
-    telechargerfichier: (mid) => actTelechargerFichier(mid),
-    voirfichier: (mid) => { const m = msgsAll().find((x) => x.mid === mid); return estVisuel(m) ? actOuvrirPhoto(mid) : actVoirFichier(mid); },
+    voirfichier: (mid) => actOuvrirPhoto(mid),
     agrandirphoto: (mid) => actAgrandirPhoto(mid),
     reprendrephoto: (mid) => actReprendrePhoto(mid),
     enregistrerphoto: (mid) => actEnregistrerPhoto(mid),

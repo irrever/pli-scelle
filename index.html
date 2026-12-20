@@ -579,7 +579,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v199';
+  const APP_VERSION = 'v200';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -1900,9 +1900,14 @@ button.chip{cursor:pointer;font:inherit}
   function keepVoiceOpen(mid) {
     const all = msgsAll();
     const m = all.find((x) => x.mid === mid);
-    if (m && m.state === 'open') { m.until = Date.now() + dureeDeMessage(m); enregistrerMessages(all); }
+    if (m && m.state === 'open') {
+      m.until = Date.now() + dureeDeMessage(m); enregistrerMessages(all);
+      // Le compte affiché suit ce délai gardé : après la pause, il repart de la bonne valeur
+      document.querySelectorAll('[data-until][data-vocal]').forEach((el) => { if (el.dataset.vocal === mid) el.dataset.until = String(m.until); });
+    }
   }
   function voicePlaying() { return Array.from(document.querySelectorAll('audio[data-voice]')).some((a) => !a.paused && !a.ended); }
+  function voixEnEcoute(mid) { const a = audioVocal(mid); return !!a && !a.paused && !a.ended; }
   function hydrateVoices() {
     document.querySelectorAll('canvas[data-pluie^="carte-"]').forEach((c) => chargerEnveloppeCarte(c.dataset.pluie.slice(6)));
     document.querySelectorAll('audio[data-voice]').forEach(async (el) => {
@@ -2289,7 +2294,7 @@ button.chip{cursor:pointer;font:inherit}
     const vignette = qrVignette(m.cid + ':' + m.ts);
     if (m.dir === 'out') return '<div class="tile mine">' + vignette + '<span class="tt"><b>' + (m.recu ? 'Pli Scellé reçu' : 'Message vocal envoyé') + '</b><span class="hint">' + (m.recu ? 'Message vocal · ' : '') + (m.once === false ? 'Lecture multiple' : 'Lecture unique') + d + '</span></span></div>';
     if (m.state === 'new') return '<button class="tile ' + (m.seen ? 'read' : 'unread nuit') + '" data-act="reveal" data-arg="' + esc(m.mid) + '">' + (m.seen ? '' : fondCarte(m.mid, true)) + vignette + '<span class="tt">' + (m.seen ? '<b>Message vocal à réécouter</b><span class="hint">Toucher pour réécouter' + d + '</span>' : '<b>Pli Scellé reçu</b><span class="hint">Message vocal · Toucher pour écouter' + d + '</span><span class="nouveau">Nouveau</span>') + '</span></button>';
-    if (m.state === 'open') return '<div class="msg-ouvert msg-vocal"><div class="bubble">' + lecteurHTML(m.mid, m.dur) + '</div><div class="hors-bulle"><div class="bubble-timer">' + 'Reste ouvert pendant l’écoute, puis se referme ' + libelleDureeMessage(m) + ' après.' + '</div><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div></div>';
+    if (m.state === 'open') return '<div class="msg-ouvert msg-vocal"><div class="bubble bubble-ouvert" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + lecteurHTML(m.mid, m.dur) + '</div><div class="hors-bulle"><span class="bubble-timer" data-until="' + esc(m.until) + '" data-vocal="' + esc(m.mid) + '" data-ecoute="' + esc('Reste ouvert pendant l’écoute, puis se referme ' + libelleDureeMessage(m) + ' après.') + '">Se referme dans ' + Math.max(0, Math.ceil((m.until - Date.now()) / 1000)) + ' s</span><button type="button" class="bubble-fin bubble-fermer" data-act="fermermsg" data-arg="' + esc(m.mid) + '">' + (m.once === false ? 'Touchez pour refermer' : 'Touchez pour fermer et effacer') + '</button></div></div>';
     return '<div class="tile read">' + qrVignette(m.cid + ':' + m.ts, 'faded') + '<span class="tt"><b>Message vocal lu</b><span class="hint">Le contenu a été effacé</span></span></div>';
   }
   function msgHTML(m) {
@@ -5378,6 +5383,8 @@ button.chip{cursor:pointer;font:inherit}
     reessaieFermetures();
     majProtectionEcran();
     document.querySelectorAll('[data-until]').forEach((el) => {
+      // Un vocal en cours d’écoute garde son délai plein : le texte le dit, et le compte repart à la fin de l’écoute
+      if (el.dataset.vocal && voixEnEcoute(el.dataset.vocal)) { el.textContent = el.dataset.ecoute; return; }
       const s = Math.max(0, Math.ceil((Number(el.dataset.until) - Date.now()) / 1000));
       el.textContent = 'Se referme dans ' + s + ' s';
     });

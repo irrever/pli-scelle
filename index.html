@@ -586,7 +586,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v212';
+  const APP_VERSION = 'v213';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -5515,6 +5515,13 @@ button.chip{cursor:pointer;font:inherit}
   document.addEventListener('visibilitychange', () => { if (document.hidden) { stopVoice(true); arreterParArriere(); } else { categorieAudio('playback'); poll(); verifierVersion(); } });
   document.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'draft') { autoGrow(); syncComposerAct(); } if (ev.target && ev.target.id === 'recherche') appliquerRecherche(); if (ev.target && (ev.target.id === 's1' || ev.target.id === 'u1')) majJauge(ev.target); });
 
+  // Fin ou pause d’une écoute : le délai se fige tout de suite, sans attendre le prochain tic (une seconde plus tard).
+  // Sinon, relancer le vocal dans cette seconde prolongeait son délai d’une minute après la seconde écoute.
+  // Phase de capture : ces événements média ne remontent pas, mais ils passent bien par le document.
+  ['pause', 'ended'].forEach((type) => document.addEventListener(type, (ev) => {
+    const a = ev.target;
+    if (a && a.isConnected && a.matches && a.matches('audio[data-voice]') && (a.paused || a.ended)) figerDelaiVocal(a.dataset.voice);
+  }, true));
   let voixEcoutees = new Set();   // vocaux en cours d’écoute au tour précédent
   function tick() {
     const cd = document.getElementById('cd');

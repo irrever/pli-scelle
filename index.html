@@ -586,7 +586,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v221';
+  const APP_VERSION = 'v222';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -3909,7 +3909,7 @@ button.chip{cursor:pointer;font:inherit}
       return bqLigne(p.nom, '<div class="bq-sub">' + EXPLICATIONS[k] + '</div><div class="bq-acc">Économie : ' + bqLibelle(economie) + '</div>', bqChiffre(p.prix), MONNAIE.pluriel, boutonBoutique('pack:' + k, 'Acheter', true));
     }).join('');
     return '<div class="screen">' + topbar({ back: 'accueil', title: 'Boutique' }) +
-      (PAIEMENT_ACTIF ? '' : notice('info', 'Disponible dans l’appli iPhone. Les sceaux s’achètent là-bas.') + bandeauAppStore()) +
+      (PAIEMENT_ACTIF ? '' : bandeauAppStore()) +
       '<section class="bq-solde" aria-label="Solde">' +
         '<div class="bq-solde-haut"><span class="bq-etiq">Solde</span><div class="bq-qr" aria-hidden="true"><div class="qr-build">' + qrDecorCells() + '</div></div></div>' +
         '<div class="bq-solde-n"><b>' + bqChiffre(solde) + '</b><span>' + MONNAIE.pluriel + '</span></div>' +

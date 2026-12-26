@@ -586,7 +586,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v222';
+  const APP_VERSION = 'v223';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -601,8 +601,8 @@ button.chip{cursor:pointer;font:inherit}
   let ACHAT_EN_COURS = 0;
   // Vitrine de la Boutique visible partout ; les achats ne s’activent que dans l’appli iPhone.
   const BOUTIQUE_VISIBLE = true;
-  // Recharges : chaque montant en sceaux est un produit App Store « me.pliscelle.fr.sceaux.<montant> ». Le prix affiché est celui de l’App Store ; le tableau sert de repli.
-  const RECHARGES = [{ euros: 4.99, unites: 500 }, { euros: 12.99, unites: 1300 }, { euros: 19.99, unites: 2000 }, { euros: 33.99, unites: 3400 }, { euros: 67.99, unites: 6800 }, { euros: 99.99, unites: 10200 }];
+  // Recharges, dans l’ordre d’affichage. Chaque montant en sceaux est un produit App Store « me.pliscelle.fr.sceaux.<montant> ». Le prix affiché est celui de l’App Store ; le tableau sert de repli.
+  const RECHARGES = [{ euros: 4.99, unites: 500 }, { euros: 12.99, unites: 1300 }, { euros: 19.99, unites: 2000 }, { euros: 15.99, unites: 1600 }, { euros: 33.99, unites: 3400 }, { euros: 59.99, unites: 6800 }];
   // Prix des options, en sceaux (100 sceaux = 1 €, arrondi à l’euro le plus proche). Agent double : à chaque création. Code d’urgence et sauvegarde : une fois par appareil.
   const COUTS = { agentDouble: 2000, codeUrgence: 1300, sauvegarde: 500 };
   // Packs : prix = total de leurs options, moins 10 %, arrondi à l’euro le plus proche ; et les options qu’ils contiennent. Refusés si l’une de leurs options est déjà acquise.
@@ -3934,10 +3934,10 @@ button.chip{cursor:pointer;font:inherit}
   const BQ_TEXTES = {
     500: { picto: 'nuage', accroche: ['Sauvegardez vos contacts'], detail: ['À l’abri, prêts à revenir.'] },
     1300: { picto: 'bouclier', accroche: ['Effacez votre compte'], detail: ['Discret, il n’affiche rien.'] },
-    2000: { picto: 'personnes', accroche: ['Créez une double identité', 'Double identité'], detail: ['Une seconde identité, cachée.', 'Une seconde identité, cachée.'] },
+    1600: { picto: 'bouclier', accroche: ['Pack sécurité'], detail: ['Code d’urgence et sauvegarde.'] },
+    2000: { picto: 'personnes', accroche: ['Créez un agent double', 'Agent double'], detail: ['Une seconde identité, cachée.', 'Une seconde identité, cachée.'] },
     3400: { picto: 'etoile', accroche: ['Pack complet'], detail: ['Les trois options, à prix réduit.', 'Trois options, à prix réduit.'] },
-    6800: { picto: 'couches', accroche: ['Deux identités équipées', 'Deux identités'], detail: ['Deux packs complets, à prix réduit.', 'Deux packs complets.'] },
-    10200: { picto: 'couches', accroche: ['Trois identités'], detail: ['Pour le prix de 99,99 €.'] }
+    6800: { picto: 'couches', accroche: ['Deux identités équipées', 'Deux identités'], detail: ['Deux packs complets, à prix réduit.', 'Deux packs complets.'] }
   };
   const bqTexte = (t) => (t.length > 1 ? '<span class="bq-bur">' + t[0] + '</span><span class="bq-tel">' + t[1] + '</span>' : t[0]);
   // Prix affiché d’une recharge : celui de l’App Store dans l’appli iPhone, sinon celui du tableau.

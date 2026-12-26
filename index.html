@@ -262,6 +262,8 @@ button.word{color:var(--ink);font:inherit;font-weight:600;text-align:left;width:
 .volet-msg{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;padding:12px 14px;border-radius:16px}
 .volet-msg p{margin:0;font-size:15px;line-height:1.45;color:var(--ink)}
 .volet-expl{margin:0;font-size:16px;line-height:1.5;color:var(--ink)}
+.expl-masquer{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;color:var(--ink);cursor:pointer}
+.expl-masquer input{width:22px;height:22px;margin:0;flex:0 0 auto;accent-color:var(--accent)}
 .volet-pastille{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;color:#fff}
 .volet-msg.ok{background:var(--accent-soft)}
 .volet-msg.ok .volet-pastille{background:var(--accent)}
@@ -584,7 +586,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v211';
+  const APP_VERSION = 'v212';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -3443,7 +3445,7 @@ button.chip{cursor:pointer;font:inherit}
     if (screen !== S.screen || (arg == null ? null : arg) !== S.arg) S.annulerDemande = false;   // la confirmation d’annulation ne suit pas un autre écran ou un autre contact
     // L’explication s’ouvre à chaque arrivée sur le menu « Ajouter une personne », et se ferme en le quittant.
     if (screen !== 'ajouter') S.explInvit = false;
-    else if (S.screen !== 'ajouter') S.explInvit = true;
+    else if (S.screen !== 'ajouter') S.explInvit = !LSG.get('explInvitMasque', false);
     S.screen = screen;
     S.arg = (arg == null ? null : arg);
     render();
@@ -3562,12 +3564,14 @@ button.chip{cursor:pointer;font:inherit}
     if (!n) return '';
     return '<button class="cloche" type="button" data-act="voletouvrir" aria-label="Voir les messages (' + n + ')">' + I.bell + '<span class="nb">' + n + '</span></button>';
   }
-  // Explication du menu « Ajouter une personne » : elle s’ouvre à chaque arrivée sur ce menu, et se ferme par « Compris ».
+  // Explication du menu « Ajouter une personne » : elle s’ouvre à chaque arrivée sur ce menu, sauf si la personne a coché « Ne plus afficher ce message ».
   function explHTML() {
+    const masque = !!LSG.get('explInvitMasque', false);
     return '<div class="voile-volet" data-act="explcompris"></div>' +
-      '<section class="volet" role="dialog" aria-label="Une procédure pensée pour votre sécurité">' +
-        '<div class="volet-tete"><b>Une procédure pensée pour votre sécurité</b><button class="iconbtn" type="button" data-act="explcompris" aria-label="Fermer">' + ICONE_FERMER + '</button></div>' +
-        '<p class="volet-expl">Ce choix est délibéré : cette procédure protège votre vie privée et vous assure d’ajouter la bonne personne. Elle prend du temps, car chaque étape attend que l’autre ouvre l’appli. Merci d’être patient.</p>' +
+      '<section class="volet" role="dialog" aria-label="Un choix délibéré">' +
+        '<div class="volet-tete"><b>Un choix délibéré</b><button class="iconbtn" type="button" data-act="explcompris" aria-label="Fermer">' + ICONE_FERMER + '</button></div>' +
+        '<p class="volet-expl">Pour préserver votre vie privée, chaque étape est chiffrée et les étapes clés sont contrôlées. Pour aller vite, soyez tous les deux présents au même moment : sinon, la procédure peut prendre du temps, mais elle avance dès que l’autre personne confirme son étape. Soyez patient.</p>' +
+        '<label class="expl-masquer"><input type="checkbox" data-act="explmasquer"' + (masque ? ' checked' : '') + '><span>Ne plus afficher ce message</span></label>' +
         '<button class="btn btn-primary" type="button" data-act="explcompris">Compris</button>' +
       '</section>';
   }
@@ -5321,6 +5325,8 @@ button.chip{cursor:pointer;font:inherit}
     voletfermer: () => { S.voletOuvert = false; voletRendu(); },
     voletcompris: () => { S.volet = []; S.voletOuvert = false; voletRendu(); },
     explcompris: () => { S.explInvit = false; voletRendu(); },
+    // Case « Ne plus afficher ce message » : le choix reste sur l’appareil, et le volet ne s’ouvre plus à l’arrivée sur le menu.
+    explmasquer: () => { LSG.set('explInvitMasque', !LSG.get('explInvitMasque', false)); voletRendu(); },
     basculer: actBasculer,
     confirmercouperliens: actCouperTousLesLiens,
     enablebio: actEnableBio,

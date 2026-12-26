@@ -583,7 +583,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v208';
+  const APP_VERSION = 'v209';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -1467,7 +1467,7 @@ button.chip{cursor:pointer;font:inherit}
   }
   async function onRefuse(m) {
     const pend = pendingAll();
-    const idx = pend.findIndex((p) => (p.type === 'ff-sent' && p.peer === m.from) || ((p.type === 'remote-sent' || p.type === 'verif' || p.type === 'code') && p.invId === m.inv));
+    const idx = pend.findIndex((p) => (p.type === 'ff-sent' && p.peer === m.from) || ((p.type === 'remote-sent' || p.type === 'verif' || p.type === 'code') && p.invId === m.inv) || (p.type === 'ff-request' && p.peer === m.from && !m.inv) || (m.inv && (p.type === 'remote-claim' || p.type === 'code-envoye') && p.invId === m.inv));
     if (idx < 0) return false;
     pend.splice(idx, 1); LS.set('pending', pend);
     const REFUS = { used: 'Ce QR code a déjà été utilisé par quelqu’un d’autre.', expired: 'Cette invitation a expiré.', badcode: 'Le code ne correspond pas : la demande est refusée.', mismatch: 'Les mots ne correspondent pas : ne finissez pas cette invitation.', cancelled: 'La personne a annulé la demande.' };
@@ -2832,6 +2832,7 @@ button.chip{cursor:pointer;font:inherit}
       '</div></div>';
   }
   function viewAttente() {
+    const enCours = pendingAll().find((p) => p.type === 'remote-sent' || p.type === 'ff-sent');
     const confirme = pendingAll().some((p) => p.type === 'remote-sent' && p.confirme);
     const fini = pendingAll().some((p) => p.type === 'remote-sent' && p.fini);
     // Les 6 mots se calculent des deux côtés à partir des deux clés : le scanneur les voit dès l’envoi, en même temps que la personne.
@@ -2843,6 +2844,7 @@ button.chip{cursor:pointer;font:inherit}
         (fini ? '<div class="pstep now"><span class="dot">3</span><div><b>Ajout à ses contacts</b><span>La personne vous ajoute : vous pourrez ensuite lui donner un nom.</span></div></div>' : confirme ? '<div class="pstep now"><span class="dot">3</span><div><b>Recevoir le code</b><span>Il arrive dans l’appli : touchez-le pour finir.</span></div></div>' : '<div class="pstep"><span class="dot">3</span><div><b>Contact ajouté</b><span>Vous pourrez écrire.</span></div></div>') + '</div>' +
       words +
       '<div class="card center" style="align-items:center"><div class="spinner"></div><p class="hint">Gardez l’application ouverte. Cette page se met à jour seule.</p></div>' +
+      (fini || !enCours ? '' : blocAnnulerDemande(enCours)) +
       '<div class="dock"><button class="btn btn-secondary" data-act="go" data-arg="accueil">Retour aux messages</button></div>' +
     '</div>';
   }
@@ -2927,6 +2929,7 @@ button.chip{cursor:pointer;font:inherit}
       '<div><h1>Vérification des mots</h1><p class="lead" style="margin-top:6px">' + lead + '</p></div>' +
       '<div class="words-grid">' + tuiles + '</div>' +
       '<p class="hint" style="text-align:center">Mots touchés : ' + touches.length + ' sur ' + need + '</p>' +
+      blocAnnulerDemande(p) +
       '<div class="dock stack"><button class="btn btn-primary" data-act="envoimots" data-arg="' + esc(p.pid) + '"' + (touches.length === need ? '' : ' disabled') + '>Envoyer ces mots</button></div>' +
     '</div>';
   }
@@ -2939,6 +2942,7 @@ button.chip{cursor:pointer;font:inherit}
       '<div class="card form"><label class="label" for="codeRecu">Code reçu : rien à taper</label><input id="codeRecu" class="field code-input" value="' + esc(fmtCode(p.code)) + '" readonly></div>' +
       '<p class="hint">Ce code prouve que vous avez bien reçu l’invitation.</p>' +
       '<p class="hint">Touchez « Finir l’invitation » pour confirmer : la personne sera ajoutée à vos contacts.</p>' +
+      blocAnnulerDemande(p) +
       '<div class="dock stack"><button class="btn btn-primary" data-act="finirinvite" data-arg="' + esc(p.pid) + '">Finir l’invitation</button></div>' +
     '</div>';
   }
@@ -3418,6 +3422,7 @@ button.chip{cursor:pointer;font:inherit}
     if (screen !== 'urgence') S.urgenceChange = false;
     if (screen !== 'reglages') S.motsAffiches = false;
     if (screen !== 'reglages' || arg !== S.arg) S.nomChange = false;   // le nom redevient figé en quittant l’écran ou en changeant de contact
+    if (screen !== S.screen || (arg == null ? null : arg) !== S.arg) S.annulerDemande = false;   // la confirmation d’annulation ne suit pas un autre écran ou un autre contact
     S.screen = screen;
     S.arg = (arg == null ? null : arg);
     render();
@@ -4510,6 +4515,24 @@ button.chip{cursor:pointer;font:inherit}
     if ((pendingById(pid) || {}).type === 'remote-accepted') { S.routed.add(pid); return go('nommer', pid); }
     go('attente');
   }
+  // Côté personne invitée : elle peut annuler tant qu’elle n’a pas fini. Deux gestes, pour ne pas annuler par accident ; la personne qui invite est prévenue.
+  function blocAnnulerDemande(p) {
+    if (!p) return '';
+    if (!S.annulerDemande) return '<div class="stack"><button class="btn btn-danger" data-act="demandeannuler" data-arg="' + esc(p.pid) + '">Annuler la demande</button></div>';
+    const suite = p.invId ? 'Pour reprendre, il faudra une nouvelle invitation.' : 'Pour reprendre, il faudra scanner à nouveau le QR code.';
+    return '<div class="card form"><p class="hint">Annuler cette demande ? L’autre personne en sera prévenue. ' + suite + '</p><div class="stack"><button class="btn btn-danger" data-act="demandeannulerok" data-arg="' + esc(p.pid) + '">Oui, annuler la demande</button><button class="btn btn-secondary" data-act="demandeannulernon">Non, garder la demande</button></div></div>';
+  }
+  // La personne invitée annule : un refus « annulé » part vers la personne qui invite, puis la demande est retirée ici. Si l’envoi échoue, rien n’est retiré.
+  async function actAnnulerDemande(pid) {
+    S.annulerDemande = false;
+    const p = pendingById(pid);
+    if (!p) return go('accueil');
+    try { await sendTo(p.peer, { kind: 'refuse', inv: p.invId, why: 'cancelled' }); }
+    catch (e) { flashNow({ t: 'Annulation impossible pour le moment : la demande reste en attente. Réessayez quand la connexion revient.', ok: false }); return render(); }
+    dropPending(pid);
+    flashNow({ t: 'Demande annulée.', ok: true });
+    go('accueil');
+  }
   // Annulation par la personne qui invite : l’invitée voit « La personne a annulé la demande ».
   async function actRefuseRemote(pid) {
     const p = pendingById(pid);
@@ -5302,6 +5325,9 @@ button.chip{cursor:pointer;font:inherit}
     envoicode: actEnvoyerCode,
     finirinvite: actFinirInvite,
     refuseremote: actRefuseRemote,
+    demandeannuler: () => { S.annulerDemande = true; render(); },
+    demandeannulernon: () => { S.annulerDemande = false; render(); },
+    demandeannulerok: (pid) => actAnnulerDemande(pid),
     confirmremote: actConfirmRemote,
     send: actSend,
     reveal: actReveal,

@@ -586,7 +586,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v214';
+  const APP_VERSION = 'v215';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -2831,7 +2831,7 @@ button.chip{cursor:pointer;font:inherit}
           (S.invQR ? '<div class="qr-frame"><img alt="QR code d’invitation" src="' + S.invQR + '"></div>' : notice('err', 'Le QR code ne peut pas s’afficher ici. Utilisez le texte, plus bas.')) +
           (inv.face ? '' : '<div class="stack"><button class="btn btn-primary" data-act="sharelink" data-arg="' + esc(inv.id) + '">' + I.send + '<span>Envoyer le lien et le QR code</span></button></div>') +
           '<div class="stack"><button class="btn btn-secondary" data-act="renewinv" data-arg="' + esc(inv.id) + '">' + I.refresh + '<span>Nouveau QR code</span></button></div>' +
-          (inv.face ? '<p class="hint center">Face à face : la personne scanne ce QR code. Avec l’appli : « Scanner un QR code » dans l’appli. Sans l’appli : son appareil photo ouvre une page qui propose d’installer l’appli.</p>' : '<p class="hint center">Face à face : la personne scanne ce QR code. À distance : envoyez-lui le lien. Ensuite, l’appli vous demande trois mots à vérifier, puis vous envoyez le code, dans l’appli.</p>') +
+          (inv.face ? '<p class="hint center">Face à face : la personne scanne ce QR code. Avec l’appli : « Scanner un QR code » dans l’appli. Sans l’appli : son appareil photo ouvre une page qui propose d’installer l’appli.</p>' : '<p class="hint center">Une fois le lien envoyé, suivez les étapes dans l’appli. Ce QR code ne peut être utilisé qu’une seule fois.</p>') +
           (inv.face && S.invQR ? '' : '<details class="fallback"><summary>Le QR code ne s’affiche pas ? Copiez son texte.</summary><div class="stack"><textarea id="invtextout" class="field" readonly>' + esc(invTextFor(inv)) + '</textarea><button class="btn btn-secondary" data-act="copyinv">' + I.copy + '<span>Copier le texte</span></button></div></details>') +
           '<div class="stack"><button class="btn btn-danger" data-act="cancelinv" data-arg="' + esc(inv.id) + '">Annuler l’invitation</button></div>'
         : notice('info', 'Cette invitation n’est plus valable.') + '<div class="dock"><button class="btn btn-secondary" data-act="go" data-arg="accueil">Retour aux messages</button></div>') +

@@ -586,7 +586,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v213';
+  const APP_VERSION = 'v214';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -2827,7 +2827,7 @@ button.chip{cursor:pointer;font:inherit}
     return '<div class="screen">' + topbar({ back: 'accueil', title: inv.face ? 'Face à face' : 'Invitation' }) + pendingBanner() +
       (open
         ? '<div class="card form"><label class="label" for="invlabel">Pour qui, cette invitation ? (facultatif)</label><input id="invlabel" class="field" maxlength="24" placeholder="Marie" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" value="' + esc(inv.label || '') + '"><p class="hint">Ce prénom reste sur votre téléphone : il n’est jamais envoyé.</p></div>' + '<div class="row-between"><span class="badge badge-ok">En attente</span><span class="hint">Valable jusqu’au ' + esc(until) + '</span></div>' +
-          '<p class="hint">Tant que la personne n’a pas répondu, l’invitation reste en attente. Si vous quittez l’appli pendant une étape, celle-ci attend votre retour. Passé la date, faites-en une nouvelle.</p>' +
+          '<p class="hint">L’invitation est valable ' + (INVITE_LIFE / 3600000) + ' heures. Si la personne n’accepte pas l’invitation dans ce délai, le lien ou le QR code n’est plus valable : faites-en une nouvelle.</p>' +
           (S.invQR ? '<div class="qr-frame"><img alt="QR code d’invitation" src="' + S.invQR + '"></div>' : notice('err', 'Le QR code ne peut pas s’afficher ici. Utilisez le texte, plus bas.')) +
           (inv.face ? '' : '<div class="stack"><button class="btn btn-primary" data-act="sharelink" data-arg="' + esc(inv.id) + '">' + I.send + '<span>Envoyer le lien et le QR code</span></button></div>') +
           '<div class="stack"><button class="btn btn-secondary" data-act="renewinv" data-arg="' + esc(inv.id) + '">' + I.refresh + '<span>Nouveau QR code</span></button></div>' +

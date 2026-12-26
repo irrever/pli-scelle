@@ -586,7 +586,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v215';
+  const APP_VERSION = 'v216';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -609,6 +609,14 @@ button.chip{cursor:pointer;font:inherit}
   const PACKS = {
     securite: { nom: 'Pack sécurité', prix: 450, contient: ['codeUrgence', 'sauvegarde'] },
     complet: { nom: 'Pack complet', prix: 900, contient: ['agentDouble', 'codeUrgence', 'sauvegarde'] }
+  };
+  // Une phrase par option et par pack : ce que c’est et à quoi ça sert. Source unique, affichée dans la Boutique et sur les écrans concernés.
+  const EXPLICATIONS = {
+    agentDouble: 'Une seconde identité sur ce téléphone, avec ses propres contacts et messages, pour séparer vos échanges.',
+    codeUrgence: 'Un code qui efface tout l’appareil, sans rien afficher, en cas de contrainte.',
+    sauvegarde: 'Un fichier chiffré pour retrouver vos contacts si vous supprimez votre identité ou en créez une nouvelle, sans vos messages.',
+    securite: 'Le code d’urgence et la sauvegarde, pour votre première identité.',
+    complet: 'Un agent double, plus le code d’urgence et la sauvegarde de votre première identité, à prix réduit.'
   };
   const libMonnaie = (n) => n + ' ' + (n > 1 ? MONNAIE.pluriel : MONNAIE.un);
   const euros = (u) => (u / 100).toFixed(2).replace('.', ',') + ' €';
@@ -3387,7 +3395,7 @@ button.chip{cursor:pointer;font:inherit}
     const when = last ? new Date(last).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '';
     const del = S.delMode === true;
     return '<div class="screen">' + topbar({ back: del ? 'supprimer' : 'identite', title: del ? 'Supprimer mon identité' : 'Sauvegarder mes contacts' }) +
-      '<div><h1>' + (del ? 'Gardez vos contacts' : 'Sauvegarde de vos contacts') + '</h1><p class="lead" style="margin-top:6px">' + (del ? 'Avant de supprimer votre identité, copiez cette sauvegarde. Elle permet de reprendre le lien avec chaque contact.' : 'Si vous changez de téléphone ou perdez celui-ci, ce fichier vous permet de retrouver vos contacts. Il ne contient pas vos messages. Votre code secret le protège : sans lui, il ne s’ouvre pas. Il ne s’installe qu’une fois.') + '</p></div>' +
+      '<div><h1>' + (del ? 'Gardez vos contacts' : 'Sauvegarde de vos contacts') + '</h1><p class="lead" style="margin-top:6px">' + (del ? 'Avant de supprimer votre identité, copiez cette sauvegarde. Elle permet de reprendre le lien avec chaque contact.' : EXPLICATIONS.sauvegarde + ' Votre code secret le protège : sans lui, il ne s’ouvre pas. Il ne s’installe qu’une fois.') + '</p></div>' +
       (!del && optionAcquise('sauvegarde') ? '<section class="status status-ok etat-bloc"><span class="etat-rond">' + I.check + '</span><div><b>Achetée et active sur cet appareil</b><span>Valable tant que cette identité existe. Rien d’autre à payer.</span></div></section>' : '') +
       (when ? notice('ok', 'Dernière sauvegarde : ' + esc(when)) : '') +
       (!del && !optionAcquise('sauvegarde') ? paiementHTML('sauvegarde') : '') +
@@ -3857,7 +3865,7 @@ button.chip{cursor:pointer;font:inherit}
   }
   function viewAjouterIdentite() {
     return '<div class="screen">' + topbar({ back: 'identite', title: 'Créer un agent double' }) +
-      '<div><h1>Créer un agent double</h1><p class="lead" style="margin-top:6px">Avec un agent double, vous créez une identité cachée sur cet appareil, qui n’apparaît pas à l’écran d’ouverture. Un seul agent double à la fois.</p></div>' + paiementHTML('agentDouble') +
+      '<div><h1>Créer un agent double</h1><p class="lead" style="margin-top:6px">' + EXPLICATIONS.agentDouble + ' Un seul agent double à la fois.</p></div>' + paiementHTML('agentDouble') +
       '<div class="card form"><label class="label" for="acode">Votre code secret actuel</label><input id="acode" class="field" type="password" autocomplete="off">' + formStatus() + '</div>' +
       boutonsPaiement('agentDouble', 'ajouterverifier', 'Continuer') +
     '</div>';
@@ -3889,18 +3897,16 @@ button.chip{cursor:pointer;font:inherit}
     const manque = complet - solde;
     const pct = Math.min(100, Math.round(solde / complet * 1000) / 10);
     const credits = creditsAgent();
-    const nomsOptions = { agentDouble: 'agent double', codeUrgence: 'code d’urgence', sauvegarde: 'sauvegarde' };
     const payeAcc = credits ? '<div class="bq-acc">Dans votre compte : ' + credits + (credits > 1 ? ' crédits' : ' crédit') + '. Touchez pour le créer.</div>' : '';
     const options = [
-      bqLigne('Agent double', payeAcc + '<div class="bq-sub">À chaque création. Lié à l’identité. Effacé : à racheter.</div>', bqChiffre(COUTS.agentDouble), MONNAIE.pluriel, boutonBoutique('agentDouble', 'Acheter un crédit', false)),
-      bqLigne('Code d’urgence', '<div class="bq-sub">Valable tant que l’identité existe.</div>' + compteOption('codeUrgence'), bqChiffre(COUTS.codeUrgence), 'sceaux', boutonBoutique('codeUrgence', 'Acheter', false)),
-      bqLigne('Sauvegarde des contacts', '<div class="bq-sub">Valable tant que l’identité existe.</div>' + compteOption('sauvegarde'), bqChiffre(COUTS.sauvegarde), 'sceaux', boutonBoutique('sauvegarde', 'Acheter', false))
+      bqLigne('Agent double', payeAcc + '<div class="bq-sub">' + EXPLICATIONS.agentDouble + '</div>', bqChiffre(COUTS.agentDouble), MONNAIE.pluriel, boutonBoutique('agentDouble', 'Acheter un crédit', false)),
+      bqLigne('Code d’urgence', '<div class="bq-sub">' + EXPLICATIONS.codeUrgence + '</div>' + compteOption('codeUrgence'), bqChiffre(COUTS.codeUrgence), 'sceaux', boutonBoutique('codeUrgence', 'Acheter', false)),
+      bqLigne('Sauvegarde des contacts', '<div class="bq-sub">' + EXPLICATIONS.sauvegarde + '</div>' + compteOption('sauvegarde'), bqChiffre(COUTS.sauvegarde), 'sceaux', boutonBoutique('sauvegarde', 'Acheter', false))
     ].join('');
     const packs = ['complet', 'securite'].map((k) => {
       const p = PACKS[k];
       const economie = p.contient.reduce((t, c) => t + COUTS[c], 0) - p.prix;
-      const contenu = p.contient.map((c) => nomsOptions[c]).join(', ');
-      return bqLigne(p.nom, '<div class="bq-sub">' + contenu.charAt(0).toUpperCase() + contenu.slice(1) + '</div><div class="bq-acc">Économie : ' + bqLibelle(economie) + '</div>', bqChiffre(p.prix), MONNAIE.pluriel, boutonBoutique('pack:' + k, 'Acheter', true));
+      return bqLigne(p.nom, '<div class="bq-sub">' + EXPLICATIONS[k] + '</div><div class="bq-acc">Économie : ' + bqLibelle(economie) + '</div>', bqChiffre(p.prix), MONNAIE.pluriel, boutonBoutique('pack:' + k, 'Acheter', true));
     }).join('');
     return '<div class="screen">' + topbar({ back: 'accueil', title: 'Boutique' }) +
       (PAIEMENT_ACTIF ? '' : notice('info', 'Disponible dans l’appli iPhone. Les sceaux s’achètent là-bas.') + bandeauAppStore()) +

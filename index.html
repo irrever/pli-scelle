@@ -261,6 +261,7 @@ button.word{color:var(--ink);font:inherit;font-weight:600;text-align:left;width:
 .volet-liste{display:flex;flex-direction:column;gap:10px;overflow:auto;min-height:0}
 .volet-msg{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;padding:12px 14px;border-radius:16px}
 .volet-msg p{margin:0;font-size:15px;line-height:1.45;color:var(--ink)}
+.volet-expl{margin:0;font-size:16px;line-height:1.5;color:var(--ink)}
 .volet-pastille{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;color:#fff}
 .volet-msg.ok{background:var(--accent-soft)}
 .volet-msg.ok .volet-pastille{background:var(--accent)}
@@ -583,7 +584,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v209';
+  const APP_VERSION = 'v210';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -3423,9 +3424,13 @@ button.chip{cursor:pointer;font:inherit}
     if (screen !== 'reglages') S.motsAffiches = false;
     if (screen !== 'reglages' || arg !== S.arg) S.nomChange = false;   // le nom redevient figé en quittant l’écran ou en changeant de contact
     if (screen !== S.screen || (arg == null ? null : arg) !== S.arg) S.annulerDemande = false;   // la confirmation d’annulation ne suit pas un autre écran ou un autre contact
+    // L’explication s’ouvre à chaque arrivée sur le menu « Ajouter une personne », et se ferme en le quittant.
+    if (screen !== 'ajouter') S.explInvit = false;
+    else if (S.screen !== 'ajouter') S.explInvit = true;
     S.screen = screen;
     S.arg = (arg == null ? null : arg);
     render();
+    voletRendu();
   }
   // La zone de saisie grandit avec le texte, jusqu’à environ six lignes.
   function autoGrow() {
@@ -3540,7 +3545,17 @@ button.chip{cursor:pointer;font:inherit}
     if (!n) return '';
     return '<button class="cloche" type="button" data-act="voletouvrir" aria-label="Voir les messages (' + n + ')">' + I.bell + '<span class="nb">' + n + '</span></button>';
   }
+  // Explication du menu « Ajouter une personne » : elle s’ouvre à chaque arrivée sur ce menu, et se ferme par « Compris ».
+  function explHTML() {
+    return '<div class="voile-volet" data-act="explcompris"></div>' +
+      '<section class="volet" role="dialog" aria-label="Une procédure pensée pour votre sécurité">' +
+        '<div class="volet-tete"><b>Une procédure pensée pour votre sécurité</b><button class="iconbtn" type="button" data-act="explcompris" aria-label="Fermer">' + ICONE_FERMER + '</button></div>' +
+        '<p class="volet-expl">Ce choix est délibéré : cette procédure protège votre vie privée et vous assure d’ajouter la bonne personne. Elle prend du temps, car chaque étape attend que l’autre ouvre l’appli. Merci d’être patient.</p>' +
+        '<button class="btn btn-primary" type="button" data-act="explcompris">Compris</button>' +
+      '</section>';
+  }
   function voletHTML() {
+    if (S.explInvit) return explHTML();
     if (!S.voletOuvert || !(S.volet || []).length) return '';
     return '<div class="voile-volet" data-act="voletfermer"></div>' +
       '<section class="volet" role="dialog" aria-label="Messages">' +
@@ -3555,7 +3570,7 @@ button.chip{cursor:pointer;font:inherit}
     racine.innerHTML = voletHTML();
     document.querySelectorAll('.cloche-zone').forEach((z) => { z.innerHTML = clocheHTML(); });
   }
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.voletOuvert) { S.voletOuvert = false; voletRendu(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (S.voletOuvert || S.explInvit)) { S.voletOuvert = false; S.explInvit = false; voletRendu(); } });
   function flashNow(f) { voletAjouter(f); }
   function errText(e) { if (e && e.message) return e.message; if (e && e.code) return 'Base indisponible (' + e.code + ').'; return 'Une erreur est survenue. Réessayez.'; }
   function nameValue() { const el = $('#cname'); return el ? el.value.trim().slice(0, 40) : ''; }
@@ -5288,6 +5303,7 @@ button.chip{cursor:pointer;font:inherit}
     voletouvrir: () => { S.voletOuvert = true; voletRendu(); },
     voletfermer: () => { S.voletOuvert = false; voletRendu(); },
     voletcompris: () => { S.volet = []; S.voletOuvert = false; voletRendu(); },
+    explcompris: () => { S.explInvit = false; voletRendu(); },
     basculer: actBasculer,
     confirmercouperliens: actCouperTousLesLiens,
     enablebio: actEnableBio,

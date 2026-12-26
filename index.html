@@ -586,7 +586,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v219';
+  const APP_VERSION = 'v220';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -3937,7 +3937,7 @@ button.chip{cursor:pointer;font:inherit}
     2000: { picto: 'personnes', accroche: ['Créez une double identité', 'Double identité'], detail: ['Une seconde identité, cachée.', 'Une seconde identité, cachée.'] },
     3400: { picto: 'etoile', accroche: ['Pack complet'], detail: ['Les trois options, à prix réduit.', 'Trois options, à prix réduit.'] },
     6800: { picto: 'couches', accroche: ['Deux identités équipées', 'Deux identités'], detail: ['Deux packs complets, à prix réduit.', 'Deux packs complets.'] },
-    10200: { picto: 'couches', accroche: ['Trois identités équipées', 'Trois identités'], detail: ['Trois packs complets, à prix réduit.', 'Trois packs complets.'] }
+    10200: { picto: 'couches', accroche: ['Trois identités'], detail: ['Pour le prix de 99,99 €.'] }
   };
   const bqTexte = (t) => (t.length > 1 ? '<span class="bq-bur">' + t[0] + '</span><span class="bq-tel">' + t[1] + '</span>' : t[0]);
   // Prix affiché d’une recharge : celui de l’App Store dans l’appli iPhone, sinon celui du tableau.

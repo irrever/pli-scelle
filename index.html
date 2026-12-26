@@ -477,7 +477,7 @@ button.chip{cursor:pointer;font:inherit}
 .bq-titre-page{font-size:24px;line-height:1.2;font-weight:700;margin:4px 0 0;color:var(--ink);text-wrap:balance}
 .bq-recharge{container-type:inline-size}
 .bq-grille{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.bq-tuile{background:var(--surface);border:1px solid var(--line-2);border-radius:14px;padding:10px;display:grid;align-content:start;column-gap:6px;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto auto;grid-template-areas:"picto prix" "chiffre chiffre" "accroche accroche" "detail detail";box-shadow:var(--shadow);min-width:0}
+.bq-tuile{background:var(--surface);border:1px solid var(--line-2);border-radius:14px;padding:10px;display:grid;align-content:start;column-gap:6px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto;grid-template-areas:"picto" "chiffre" "accroche" "detail" "prix";box-shadow:var(--shadow);min-width:0}
 .bq-haut{display:contents}
 .bq-picto{grid-area:picto;align-self:center;justify-self:start;width:26px;height:26px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center}
 .bq-picto svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
@@ -485,8 +485,8 @@ button.chip{cursor:pointer;font:inherit}
 .bq-nombre{font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
 .bq-unite{font-size:11px;color:var(--muted);margin-top:3px}
 .bq-accroche{grid-area:accroche;font-size:12.5px;font-weight:600;color:var(--ink);line-height:1.25;margin-top:8px;min-height:2.5em;overflow-wrap:anywhere}
-.bq-detail{grid-area:detail;font-size:11.5px;color:var(--muted);line-height:1.3;margin-top:3px;min-height:2.6em;overflow-wrap:anywhere}
-.bq-prix-btn{grid-area:prix;justify-self:end;align-self:center;font:inherit;font-size:14px;font-weight:700;line-height:1;color:var(--on-accent);background:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:6px 9px;cursor:pointer;white-space:nowrap}
+.bq-detail{grid-area:detail;font-size:11.5px;color:var(--muted);line-height:1.3;margin-top:3px;margin-bottom:8px;min-height:2.6em;overflow-wrap:anywhere}
+.bq-prix-btn{grid-area:prix;justify-self:start;align-self:center;font:inherit;font-size:14px;font-weight:700;line-height:1;color:var(--on-accent);background:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:6px 9px;cursor:pointer;white-space:nowrap}
 .bq-prix-btn:disabled{cursor:default}
 .bq-bur{display:none}
 .bq-tel{display:inline}
@@ -586,7 +586,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v218';
+  const APP_VERSION = 'v219';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -601,8 +601,8 @@ button.chip{cursor:pointer;font:inherit}
   let ACHAT_EN_COURS = 0;
   // Vitrine de la Boutique visible partout ; les achats ne s’activent que dans l’appli iPhone.
   const BOUTIQUE_VISIBLE = true;
-  // Recharges : chacune crédite des sceaux. Le prix affiché est celui de l’App Store ; le tableau sert de repli.
-  const RECHARGES = [{ euros: 1.99, unites: 200 }, { euros: 2.99, unites: 300 }, { euros: 4.99, unites: 500 }, { euros: 9.99, unites: 1000 }, { euros: 19.99, unites: 2000 }, { euros: 49.99, unites: 5000 }];
+  // Recharges : chaque montant en sceaux est un produit App Store « me.pliscelle.fr.sceaux.<montant> ». Le prix affiché est celui de l’App Store ; le tableau sert de repli.
+  const RECHARGES = [{ euros: 4.99, unites: 500 }, { euros: 12.99, unites: 1300 }, { euros: 19.99, unites: 2000 }, { euros: 33.99, unites: 3400 }, { euros: 67.99, unites: 6800 }, { euros: 99.99, unites: 10200 }];
   // Prix des options, en sceaux (100 sceaux = 1 €, arrondi à l’euro le plus proche). Agent double : à chaque création. Code d’urgence et sauvegarde : une fois par appareil.
   const COUTS = { agentDouble: 2000, codeUrgence: 1300, sauvegarde: 500 };
   // Packs : prix = total de leurs options, moins 10 %, arrondi à l’euro le plus proche ; et les options qu’ils contiennent. Refusés si l’une de leurs options est déjà acquise.
@@ -3932,12 +3932,12 @@ button.chip{cursor:pointer;font:inherit}
   };
   // Textes : [version bureau, version téléphone]. Une seule des deux s’affiche, selon la largeur de l’écran.
   const BQ_TEXTES = {
-    200: { picto: 'nuage', accroche: ['Sauvegardez vos contacts'], detail: ['À l’abri, prêts à revenir.'] },
-    300: { picto: 'bouclier', accroche: ['Effacez votre compte'], detail: ['Discret, il n’affiche rien.'] },
-    500: { picto: 'personnes', accroche: ['Créez une double identité', 'Double identité'], detail: ['Une seconde identité, cachée.', 'Une seconde identité, cachée.'] },
-    1000: { picto: 'etoile', accroche: ['Pack complet'], detail: ['Les trois options, à prix réduit.', 'Trois options, à prix réduit.'] },
-    2000: { picto: 'couches', accroche: ['Deux identités équipées', 'Deux identités'], detail: ['Deux packs complets, à prix réduit.', 'Deux packs complets.'] },
-    5000: { picto: 'couches', accroche: ['Cinq identités équipées', 'Cinq identités'], detail: ['Cinq packs complets, à prix réduit.', 'Cinq packs complets.'] }
+    500: { picto: 'nuage', accroche: ['Sauvegardez vos contacts'], detail: ['À l’abri, prêts à revenir.'] },
+    1300: { picto: 'bouclier', accroche: ['Effacez votre compte'], detail: ['Discret, il n’affiche rien.'] },
+    2000: { picto: 'personnes', accroche: ['Créez une double identité', 'Double identité'], detail: ['Une seconde identité, cachée.', 'Une seconde identité, cachée.'] },
+    3400: { picto: 'etoile', accroche: ['Pack complet'], detail: ['Les trois options, à prix réduit.', 'Trois options, à prix réduit.'] },
+    6800: { picto: 'couches', accroche: ['Deux identités équipées', 'Deux identités'], detail: ['Deux packs complets, à prix réduit.', 'Deux packs complets.'] },
+    10200: { picto: 'couches', accroche: ['Trois identités équipées', 'Trois identités'], detail: ['Trois packs complets, à prix réduit.', 'Trois packs complets.'] }
   };
   const bqTexte = (t) => (t.length > 1 ? '<span class="bq-bur">' + t[0] + '</span><span class="bq-tel">' + t[1] + '</span>' : t[0]);
   // Prix affiché d’une recharge : celui de l’App Store dans l’appli iPhone, sinon celui du tableau.
@@ -4032,12 +4032,10 @@ button.chip{cursor:pointer;font:inherit}
       return { cle, titre: p.nom, cout: bqLibelle(p.prix), coutSous: null, avant, apres: avant - p.prix, coutNum: p.prix, gain: 'Inclut : ' + p.contient.map((c) => noms[c]).join(', ') + '.', bouton: 'Acheter' };
     }
     if (cle === 'agentDouble') {
-      const r = RECHARGES.find((x) => x.unites === COUTS.agentDouble);
-      return { cle, titre: 'Agent double', cout: bqLibelle(COUTS.agentDouble), coutSous: r ? 'soit ' + prixRecharge(r) : null, avant, apres: avant - COUTS.agentDouble, coutNum: COUTS.agentDouble, gain: 'Un crédit pour créer un agent double.', bouton: 'Acheter' };
+      return { cle, titre: 'Agent double', cout: bqLibelle(COUTS.agentDouble), coutSous: null, avant, apres: avant - COUTS.agentDouble, coutNum: COUTS.agentDouble, gain: 'Un crédit pour créer un agent double.', bouton: 'Acheter' };
     }
     const noms = { codeUrgence: 'Code d’urgence', sauvegarde: 'Sauvegarde des contacts' };
-    const r = RECHARGES.find((x) => x.unites === COUTS[cle]);
-    return { cle, titre: noms[cle] || 'Option', cout: bqLibelle(COUTS[cle]), coutSous: r ? 'soit ' + prixRecharge(r) : null, avant, apres: avant - COUTS[cle], coutNum: COUTS[cle], gain: null, bouton: 'Acheter' };
+    return { cle, titre: noms[cle] || 'Option', cout: bqLibelle(COUTS[cle]), coutSous: null, avant, apres: avant - COUTS[cle], coutNum: COUTS[cle], gain: null, bouton: 'Acheter' };
   }
   function actAcheter(cle) {
     if (!PAIEMENT_ACTIF) return;

@@ -97,7 +97,7 @@ Le fichier `.p8` ne doit jamais être publié dans le dépôt.
 
 Mon identité → « Voir les options et recharger ». Le solde, en sceaux, reste sur l'appareil : un sceau vaut 0,01 €. Le nom « sceaux » est provisoire.
 
-- Recharges : 200 sceaux (2 €), 500 sceaux (5 €), 1 000 sceaux (10 €), 2 000 sceaux (20 €), 5 000 sceaux (50 €).
+- Recharges (prix App Store) : 500 sceaux (4,99 €), 1 300 sceaux (12,99 €), 2 000 sceaux (19,99 €), 3 400 sceaux (33,99 €), 6 800 sceaux (67,99 €), 10 200 sceaux (99,99 €).
 - Agent double : 2 000 sceaux à chaque création.
 - Code d'urgence : 1 300 sceaux, une fois par identité.
 - Sauvegarde des contacts : 500 sceaux, une fois par identité.

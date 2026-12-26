@@ -584,7 +584,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v210';
+  const APP_VERSION = 'v211';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -1214,8 +1214,16 @@ button.chip{cursor:pointer;font:inherit}
     const payload = Object.assign({}, body, { from: S.me.raw, ts: Date.now() });
     return rpc('pli_send_auth', { p_mailbox: to, p_payload: payload, p_secret: S.me.secret });
   }
+  // Étapes d’une invitation : elles partent toutes chiffrées avec la clé que partagent les deux personnes.
+  // Le relais ne voit que l’enveloppe « inv » (expéditeur, heure, contenu chiffré) : ni le type de l’étape, ni son contenu.
+  const ETAPES_INVIT = new Set(['ff-request', 'remote-claim', 'verif', 'mots', 'mots-ok', 'code', 'proof', 'accept', 'refuse']);
   async function sendTo(peerRaw, body) {
     const to = await mailboxOf(peerRaw);
+    if (ETAPES_INVIT.has(body.kind)) {
+      const chiffre = await encryptFor(await sharedKey(peerRaw), body);
+      await S.db.collection('box').add({ to: to, from: S.me.raw, kind: 'inv', ts: Date.now(), iv: chiffre.iv, ct: chiffre.ct });
+      return;
+    }
     await S.db.collection('box').add(Object.assign({ to: to, from: S.me.raw, ts: Date.now() }, body));
   }
   async function closeInviteDoc(id) { try { await S.db.doc('inv/' + id).delete(); } catch (e) {} }
@@ -1310,6 +1318,15 @@ button.chip{cursor:pointer;font:inherit}
   }
   async function handle(m, docId) {
     if (docId) { if (dejaTraite(docId)) return false; marquerTraite(docId); }
+    if (m.kind === 'inv') {
+      // Étape chiffrée : elle n’est lue que si elle se déchiffre avec la clé de la personne qui l’envoie. Sinon, elle est ignorée.
+      let etape = null;
+      try { etape = await decryptFrom(await sharedKey(m.from), m.iv, m.ct); } catch (e) { return false; }
+      if (!etape || !ETAPES_INVIT.has(etape.kind)) return false;
+      m = Object.assign({}, etape, { from: m.from, ts: m.ts });
+    } else if (ETAPES_INVIT.has(m.kind)) {
+      return false;   // une étape en clair peut venir de n’importe qui : elle n’est plus acceptée
+    }
     switch (m.kind) {
       case 'ff-request': return onFFRequest(m);
       case 'remote-claim': return onRemoteClaim(m);
@@ -1379,7 +1396,7 @@ button.chip{cursor:pointer;font:inherit}
   }
   // Côté personne invitée : le code arrive dans l’appli, chiffré pour elle seule.
   async function onCode(m) {
-    const body = await decryptFrom(await sharedKey(m.from), m.iv, m.ct);
+    const body = m;   // déjà déchiffré par handle
     const pend = pendingAll();
     const idx = pend.findIndex((p) => (p.type === 'verif' || p.type === 'remote-sent') && p.invId === body.inv && p.peer === m.from);
     if (idx < 0) return false;
@@ -1392,7 +1409,7 @@ button.chip{cursor:pointer;font:inherit}
   // Côté personne qui invite : les mots touchés par l’invitée sont comparés aux siens. Rien n’est tapé.
   // Premier essai faux : l’appli demande les dix mots (dernière chance). Second essai faux : refus.
   async function onMots(m) {
-    const body = await decryptFrom(await sharedKey(m.from), m.iv, m.ct);
+    const body = m;   // déjà déchiffré par handle
     const pend = pendingAll();
     const idx = pend.findIndex((p) => p.type === 'remote-claim' && p.invId === body.inv && p.peer === m.from);
     if (idx < 0) return false;
@@ -4495,7 +4512,7 @@ button.chip{cursor:pointer;font:inherit}
     const touches = S.selMots && S.selMots.pid === pid ? S.selMots.idx.slice().sort((a, b) => a - b) : [];
     if (touches.length !== p.pos.length) return;
     const mots = await wordsFor(unb64u(S.me.raw), unb64u(p.peer));
-    await sendAuth(p.peer, 'mots', { inv: p.invId, niveau: p.niveau || 1, mots: touches.map((k) => ({ p: k + 1, m: mots[k] })) });
+    await sendTo(p.peer, { kind: 'mots', inv: p.invId, niveau: p.niveau || 1, mots: touches.map((k) => ({ p: k + 1, m: mots[k] })) });
     LS.set('pending', pendingAll().map((x) => x.pid === pid ? { pid: x.pid, at: Date.now(), type: 'remote-sent', peer: x.peer, peerPseudo: x.peerPseudo, invId: x.invId } : x));
     S.selMots = null; S.words = mots;
     go('attente');
@@ -4508,7 +4525,7 @@ button.chip{cursor:pointer;font:inherit}
     if (!p || !p.ok) return go('lien-ouvert', pid);
     const inv = invitesAll().find((i) => i.id === p.invId);
     if (!inv) return go('accueil');
-    await sendAuth(p.peer, 'code', { inv: p.invId, code: inv.code, salt: inv.salt });
+    await sendTo(p.peer, { kind: 'code', inv: p.invId, code: inv.code, salt: inv.salt });
     LS.set('pending', pendingAll().map((x) => x.pid === pid ? { pid: x.pid, at: Date.now(), type: 'code-envoye', peer: x.peer, peerPseudo: x.peerPseudo, invId: x.invId, name: name } : x));
     S.verifFait = false; S.verifOk = false;
     go('lien-ouvert', pid);

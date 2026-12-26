@@ -586,7 +586,7 @@ button.chip{cursor:pointer;font:inherit}
   const EMP_EN_COURS = new Set();
   const APP_URL = 'https://irrever.github.io/pli-scelle/';
   const APP_STORE_URL = 'https://apps.apple.com/fr/app/id6838004477';   // fiche App Store (identifiant Apple 6838004477)
-  const APP_VERSION = 'v217';
+  const APP_VERSION = 'v218';
   // Noir sur l’écran pendant la lecture d’un message reçu : désactivé. Il s’affichait sur l’écran du lecteur, bloquait le clavier, et ne noircissait que le clavier dans les captures. La capture reste signalée à l’expéditeur.
   const PROTECTION_ECRAN = false;
   // Monnaie de l’appli : une unité vaut 0,01 €, donc 10 € font 1 000 unités. Elle reste sur l’appareil : aucun compte, rien n’est envoyé.
@@ -603,12 +603,12 @@ button.chip{cursor:pointer;font:inherit}
   const BOUTIQUE_VISIBLE = true;
   // Recharges : chacune crédite des sceaux. Le prix affiché est celui de l’App Store ; le tableau sert de repli.
   const RECHARGES = [{ euros: 1.99, unites: 200 }, { euros: 2.99, unites: 300 }, { euros: 4.99, unites: 500 }, { euros: 9.99, unites: 1000 }, { euros: 19.99, unites: 2000 }, { euros: 49.99, unites: 5000 }];
-  // Prix des options, en unités (500 = 5 €). Agent double : à chaque création. Code d’urgence et sauvegarde : une fois par appareil.
-  const COUTS = { agentDouble: 500, codeUrgence: 300, sauvegarde: 200 };
-  // Packs : un prix en unités, et les options qu’ils contiennent. Refusés si l’une de leurs options est déjà acquise.
+  // Prix des options, en sceaux (100 sceaux = 1 €, arrondi à l’euro le plus proche). Agent double : à chaque création. Code d’urgence et sauvegarde : une fois par appareil.
+  const COUTS = { agentDouble: 2000, codeUrgence: 1300, sauvegarde: 500 };
+  // Packs : prix = total de leurs options, moins 10 %, arrondi à l’euro le plus proche ; et les options qu’ils contiennent. Refusés si l’une de leurs options est déjà acquise.
   const PACKS = {
-    securite: { nom: 'Pack sécurité', prix: 450, contient: ['codeUrgence', 'sauvegarde'] },
-    complet: { nom: 'Pack complet', prix: 900, contient: ['agentDouble', 'codeUrgence', 'sauvegarde'] }
+    securite: { nom: 'Pack sécurité', prix: 1600, contient: ['codeUrgence', 'sauvegarde'] },
+    complet: { nom: 'Pack complet', prix: 3400, contient: ['agentDouble', 'codeUrgence', 'sauvegarde'] }
   };
   // Une phrase par option et par pack : ce que c’est et à quoi ça sert. Source unique, affichée dans la Boutique et sur les écrans concernés.
   const EXPLICATIONS = {

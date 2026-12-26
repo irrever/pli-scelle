@@ -85,7 +85,7 @@ Le fichier `.p8` ne doit jamais être publié dans le dépôt.
 
 ## Garder ses contacts
 
-- **Sauvegarder** : Mon identité → « Sauvegarder mes contacts ». Le fichier, chiffré par votre code secret, contient vos contacts et de quoi reprendre le lien avec chacun. Gardez-le comme un mot de passe. L'option coûte 200 sceaux à l'achat ou à l'activation, une fois par identité (voir Boutique).
+- **Sauvegarder** : Mon identité → « Sauvegarder mes contacts ». Le fichier, chiffré par votre code secret, contient vos contacts et de quoi reprendre le lien avec chacun. Gardez-le comme un mot de passe. L'option coûte 500 sceaux à l'achat ou à l'activation, une fois par identité (voir Boutique).
 - **Supprimer son identité en gardant ses contacts** : Mon identité → Supprimer mon identité → « Garder mes contacts et supprimer ». Chaque contact passe en pause, sans être coupé, et apparaît dans « Reprise de vos contacts » avec la mention « En pause ». La boîte de l'identité supprimée est fermée sur le relais : plus rien ne peut y être envoyé.
 - **Désinstaller l'appli** efface sur cet appareil votre identité, vos contacts et vos messages, sans prévenir vos contacts. Pour les prévenir, supprimez d'abord votre identité en gardant vos contacts. Sans sauvegarde, rien ne revient.
 - **Tout supprimer** coupe chaque lien et prévient chaque contact. Si un contact est injoignable, rien n'est effacé ; les liens déjà coupés sont retirés de la liste, et « Tout supprimer » se relance en ligne pour les autres.
@@ -98,10 +98,10 @@ Le fichier `.p8` ne doit jamais être publié dans le dépôt.
 Mon identité → « Voir les options et recharger ». Le solde, en sceaux, reste sur l'appareil : un sceau vaut 0,01 €. Le nom « sceaux » est provisoire.
 
 - Recharges : 200 sceaux (2 €), 500 sceaux (5 €), 1 000 sceaux (10 €), 2 000 sceaux (20 €), 5 000 sceaux (50 €).
-- Agent double : 500 sceaux à chaque création.
-- Code d'urgence : 300 sceaux, une fois par identité.
-- Sauvegarde des contacts : 200 sceaux, une fois par identité.
-- Pack complet : 900 sceaux (agent double, code d'urgence, sauvegarde). Pack sécurité : 450 sceaux (code d'urgence, sauvegarde). Un pack s'achète toujours, même si l'une de ses options est déjà là : chaque option du pack ajoute un crédit au compte.
+- Agent double : 2 000 sceaux à chaque création.
+- Code d'urgence : 1 300 sceaux, une fois par identité.
+- Sauvegarde des contacts : 500 sceaux, une fois par identité.
+- Pack complet : 3 400 sceaux (agent double, code d'urgence, sauvegarde). Pack sécurité : 1 600 sceaux (code d'urgence, sauvegarde). Prix d'un pack : total de ses options, moins 10 %, arrondi à l’euro le plus proche. Un pack s'achète toujours, même si l'une de ses options est déjà là : chaque option du pack ajoute un crédit au compte.
 - Options : chaque achat ajoute un crédit au compte, même si l'option est déjà activée sur une identité. Activer une option sur une identité consomme un crédit du compte, sans rien débiter ; sans crédit, elle se paie à ce moment-là.
 
 Installer une sauvegarde ne coûte rien. Les achats ne sont pas encore branchés (`PAIEMENT_ACTIF` vaut `false` dans `index.html`) : les boutons affichent « Bientôt », et rien n'est débité.
